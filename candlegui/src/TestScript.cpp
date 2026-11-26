@@ -2,6 +2,7 @@
 #include <cstddef>
 #include <mutex>
 #include <string>
+#include <vector>
 #include "GuiStyle.hpp"
 #include "commonMemory.hpp"
 #include "imgui.h"
@@ -563,7 +564,7 @@ void TestScript::drawAddMDsFunction(CodeBlock_S& block)
         ImGui::PushID(id);
 
         ImGui::SameLine();
-        drawMDSelectCombo(block.task.mdIds[id]);
+        drawMDSelectCombo(block.task.mdIds[id], block.task.mdIds);
 
         ImGui::SameLine();
         GuiStyle::buttonCloseStyle();
@@ -580,7 +581,17 @@ void TestScript::drawAddMDsFunction(CodeBlock_S& block)
     ImGui::SameLine();
     GuiStyle::buttonStyle();
     if (ImGui::Button("+ add"))
-        block.task.mdIds.push_back(0);
+    {
+        for (const MDStatus_S& md : m_data->mdStatus)
+        {
+            if (std::find(block.task.mdIds.begin(), block.task.mdIds.end(), md.id) ==
+                block.task.mdIds.end())
+            {
+                block.task.mdIds.push_back(md.id);
+                break;
+            }
+        }
+    }
     GuiStyle::endButtonStyle();
 
     ImGui::SameLine();
@@ -806,7 +817,7 @@ void TestScript::drawRepeatShape(ImDrawList* dl,
         dl->AddRect(top0, top1, IM_COL32(255, 255, 255, 255), 4.0f, 0, 2.0f);
 }
 
-void TestScript::drawMDSelectCombo(mab::canId_t& id)
+void TestScript::drawMDSelectCombo(mab::canId_t& id, const std::vector<mab::canId_t>& usedIds)
 {
     GuiStyle::comboStyle(nullptr, blockComboPadding_y);
     ImGui::SetNextItemWidth(70);
@@ -814,6 +825,11 @@ void TestScript::drawMDSelectCombo(mab::canId_t& id)
     {
         for (MDStatus_S md : m_data->mdStatus)  // TODO risky
         {
+            bool idUsed =
+                md.id != id && std::find(usedIds.begin(), usedIds.end(), md.id) != usedIds.end();
+            if (idUsed)
+                continue;
+
             if (ImGui::Selectable(std::to_string(md.id).c_str(), id == md.id))
                 id = md.id;
         }

@@ -20,14 +20,14 @@ class TestScript
     // Blocks
     enum CodeGroupType_E
     {
-        GROUP_MOTION,   // 0
+        GROUP_SETTERS,  // 0
         GROUP_CONTROL,  // 1
-        GROUP_SETTERS,  // 2
+        GROUP_MOTION,   // 2
         GROUP_COUNTER
     };
-    const char* groupNames[CodeGroupType_E::GROUP_COUNTER] = {"Motion",    // 1
-                                                              "Control",   // 2
-                                                              "Setters"};  // 3
+    const char* groupNames[CodeGroupType_E::GROUP_COUNTER] = {"Setters",  // 1
+                                                              "Control",  // 2
+                                                              "Motion"};  // 3
 
     const char* blockNames[CodeBlockType_E::COUNT] = {"Move to position",    // 0
                                                       "Move with velocity",  // 1
@@ -137,5 +137,5 @@ class TestScript
                          ImVec2      footerMax,
                          bool        isSelected);
 
-    void drawMDSelectCombo(mab::canId_t& id);
+    void drawMDSelectCombo(mab::canId_t& id, const std::vector<mab::canId_t>& usedIds);
 };
