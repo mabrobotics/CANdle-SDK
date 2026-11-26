@@ -212,9 +212,13 @@ void GraphicInterface::drawMenuTopBar()
         float rightWidth = 0.0f;
         float spacing    = ImGui::GetStyle().ItemSpacing.x;
 
+        const bool discoverOngoing =
+            m_data->discoverOngoing && ((currentPage == MONITOR) || (currentPage == TEST_SCRIPT));
         const bool showRecording    = (currentPage == TUNING);
         const bool showCandleStatus = (currentPage != BUS_INFO);
 
+        if (discoverOngoing)
+            rightWidth += discoverOngoingWidth + spacing;
         if (showRecording)
             rightWidth += recordChildWidth + spacing;
         if (showCandleStatus)
@@ -242,6 +246,12 @@ void GraphicInterface::drawMenuTopBar()
             GuiStyle::endButtonSelectStyle();
         }
         ImGui::EndChild();
+
+        if (discoverOngoing)
+        {
+            ImGui::SameLine();
+            drawDiscoverOngoingMenu();
+        }
 
         if (showRecording)
         {
@@ -873,6 +883,24 @@ void GraphicInterface::drawRecordingMenu()
     GuiStyle::endChildInnerStyle();
 
     recordChildWidth = ImGui::GetItemRectSize().x;
+}
+
+void GraphicInterface::drawDiscoverOngoingMenu()
+{
+    GuiStyle::childInnerStyle();
+    if (ImGui::BeginChild(
+            "Discover child", ImVec2(0, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeX))
+    {
+        double  time       = ImGui::GetTime();
+        uint8_t dotCounter = (uint8_t)(time * 2.5) % 4;
+
+        std::string ongoing = "Discover ongoing" + std::string("...").substr(0, dotCounter);
+        ImGui::Text("%s", ongoing.c_str());
+    }
+    ImGui::EndChild();
+    GuiStyle::endChildInnerStyle();
+
+    discoverOngoingWidth = ImGui::GetItemRectSize().x;
 }
 
 void GraphicInterface::drawTuningMenu()

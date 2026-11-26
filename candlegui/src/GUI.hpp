@@ -50,6 +50,7 @@ class GraphicInterface
     float lowBarHeight       = 20.0f;
     float marginPlot         = 10.f;
 
+    float discoverOngoingWidth   = 0.0f;
     float recordChildWidth       = 0.0f;
     float candleStatusChildWidth = 0.0f;
 
@@ -138,6 +139,7 @@ class GraphicInterface
 
     void drawTopCANdleStatusMenu();
     void drawRecordingMenu();
+    void drawDiscoverOngoingMenu();
 
     void drawTuningMenu();
     void drawMonitorButton();

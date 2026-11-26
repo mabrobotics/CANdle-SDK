@@ -91,6 +91,7 @@ class TestScript
 
     std::vector<CodeBlock_S> script;
     int                      selected = -1;
+    int                      deleteAt = -1;
 
     const float spacingBetweenBlocks = 8.0f;
     const float blockComboPadding_y  = 4.0f;

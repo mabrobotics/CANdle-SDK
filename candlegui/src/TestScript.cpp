@@ -111,6 +111,11 @@ void TestScript::drawMainScriptMenu()
         ImGui::SameLine();
         drawStartInstructionButton();
 
+        if (testOngoing || instructionStarted || discoverOngoing)
+        {
+            ImGui::EndDisabled();
+        }
+
         if (ImGui::BeginChild(
                 "##ScriptBackground", ImGui::GetContentRegionAvail(), ImGuiChildFlags_None))
         {
@@ -318,6 +323,15 @@ void TestScript::drawMainScriptMenu()
             ImGui::EndDragDropTarget();
         }
 
+        if (deleteAt >= 0)
+        {
+            int deleteEnd = findLoopEnd(deleteAt);
+            script.erase(script.begin() + deleteAt, script.begin() + deleteEnd + 1);
+
+            selected = -1;
+            deleteAt = -1;
+        }
+
         if (moveFrom >= 0)
         {
             int moveEnd = findLoopEnd(moveFrom);
@@ -345,11 +359,6 @@ void TestScript::drawMainScriptMenu()
                 script.insert(script.begin() + insertAt + 1,
                               CodeBlock_S{CodeBlockType_E::REPEAT_END});
             selected = insertAt;
-        }
-
-        if (testOngoing || instructionStarted || discoverOngoing)
-        {
-            ImGui::EndDisabled();
         }
     }
     ImGui::EndChild();
@@ -384,6 +393,10 @@ void TestScript::drawCodeDetailsMenu()
                     ImGui::Text("%s", blockNames[block.type]);
                     break;
             }
+            GuiStyle::buttonCloseStyle();
+            if (ImGui::Button("Delete block", ImVec2(-1, GuiStyle::mediumButtonHeight)))
+                deleteAt = selected;
+            GuiStyle::endButtonStyle();
         }
 
         if (testOngoing)
