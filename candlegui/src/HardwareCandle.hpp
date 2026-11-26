@@ -1,6 +1,7 @@
 #pragma once
 #include <chrono>
 #include <memory>
+#include <vector>
 
 #include "commonMemory.hpp"
 #include "MD.hpp"
@@ -26,11 +27,13 @@ class HardwareCandle
     mab::canId_t  chosenID;
 
     // Instruction handling
-    Task_S localTasks[Task_S::MAX_TASKS];
-    int    localTaskCounter = 0;
-    int    tempTaskCounter  = 0;
-    bool   scriptRunning    = false;
-    bool   taskStarted      = false;
+    std::vector<mab::MD*> addedMds;
+    mab::MdMode_E         addedMode;
+    Task_S                localTasks[Task_S::MAX_TASKS];
+    int                   localTaskCounter = 0;
+    int                   tempTaskCounter  = 0;
+    bool                  scriptRunning    = false;
+    bool                  taskStarted      = false;
 
     std::chrono::steady_clock::time_point waitEndTime;
 

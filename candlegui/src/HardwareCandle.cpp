@@ -410,8 +410,20 @@ void HardwareCandle::startTask(Task_S& task)
 {
     switch (task.type)
     {
-        case CodeBlockType_E::ADD_MDS:
+        case CodeBlockType_E::MOVE_VELOCITY:
+            for (mab::MD* md : addedMds)
+            {
+                md->setTargetVelocity(task.moveVelocity);
+            }
+            break;
+        case CodeBlockType_E::WAIT:
         {
+            std::chrono::duration<float> waitTime(task.waitTime);
+            waitEndTime = std::chrono::steady_clock::now() +
+                          std::chrono::duration_cast<std::chrono::steady_clock::duration>(waitTime);
+            break;
+        }
+        case CodeBlockType_E::ADD_MDS:
             for (int i = 0; i < (int)task.mdIds.size(); i++)
             {
                 mab::MD* md = findMD(task.mdIds[i]);
@@ -420,16 +432,33 @@ void HardwareCandle::startTask(Task_S& task)
                     continue;
 
                 md->init();
+
+                addedMds.push_back(md);
             }
             break;
-        }
-        case CodeBlockType_E::WAIT:
-        {
-            std::chrono::duration<float> waitTime(task.waitTime);
-            waitEndTime = std::chrono::steady_clock::now() +
-                          std::chrono::duration_cast<std::chrono::steady_clock::duration>(waitTime);
+        case CodeBlockType_E::SET_MODE:
+            for (mab::MD* md : addedMds)
+            {
+                addedMode = task.setMode;
+                md->setMotionMode(task.setMode);
+            }
             break;
-        }
+        case CodeBlockType_E::SET_GAINS:
+            for (mab::MD* md : addedMds)
+            {
+                switch (addedMode)
+                {
+                    case mab::MdMode_E::VELOCITY_PID:
+                        md->setVelocityPIDparam(task.setKp, task.setKi, task.setKd, 0.0f);
+                        break;
+                    case mab::MdMode_E::POSITION_PID:
+                        md->setPositionPIDparam(task.setKp, task.setKi, task.setKd, 0.0f);
+                        break;
+                    default:
+                        break;
+                }
+            }
+            break;
         default:
             printf("     type %d not supported yet, skipping\n", task.type);
             break;
@@ -494,6 +523,7 @@ void HardwareCandle::candleLoop(std::atomic<bool>& isRunning)
 
                 m_data->instructionStarted = false;
 
+                addedMds.clear();
                 tempTaskCounter = 0;
                 taskStarted     = false;
                 scriptRunning   = (localTaskCounter > 0);
