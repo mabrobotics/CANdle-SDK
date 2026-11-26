@@ -37,8 +37,7 @@ class TestScript
                                                       "Wait",                // 5
                                                       "Add MDs",             // 6
                                                       "Set mode",            // 7
-                                                      "Set value",           // 8
-                                                      "Set gains"};          // 9
+                                                      "Set gains"};          // 8
 
     CodeGroupType_E blockGroup[CodeBlockType_E::COUNT] = {
         GROUP_MOTION,   // MOVE_TO_POSITION
@@ -49,7 +48,6 @@ class TestScript
         GROUP_CONTROL,  // WAIT
         GROUP_SETTERS,  // ADD_MDS
         GROUP_SETTERS,  // SET_MODE
-        GROUP_SETTERS,  // SET_VALUE
         GROUP_SETTERS   // SET_GAINS
     };
 

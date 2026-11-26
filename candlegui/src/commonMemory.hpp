@@ -92,8 +92,7 @@ enum CodeBlockType_E
     WAIT,              // 5
     ADD_MDS,           // 6
     SET_MODE,          // 7
-    SET_VALUE,         // 8
-    SET_GAINS,         // 9
+    SET_GAINS,         // 8
     COUNT
 };
 
