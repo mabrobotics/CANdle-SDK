@@ -102,6 +102,13 @@ void TestScript::drawMainScriptMenu()
         int  moveFrom = -1, moveTo = -1, insertType = -1, insertAt = -1;
         int  hoverSlot = -1;
 
+        int runningTask = -1;
+        {
+            std::lock_guard<std::mutex> lock(m_data->mtx);
+            if (m_data->instructionOngoing)
+                runningTask = m_data->currentTask;
+        }
+
         ImGui::PushFont(nullptr, GuiStyle::headerFontSize);
         ImGui::Text("Create Your Instruction");
         ImGui::PopFont();
@@ -207,12 +214,15 @@ void TestScript::drawMainScriptMenu()
                 if (block.type == CodeBlockType_E::REPEAT_END && !openRepeats.empty())
                 {
                     OpenRepeat& repeatBlockHeader = openRepeats.back();
+                    bool        repeatRunning =
+                        (runningTask == repeatBlockHeader.startIndex || runningTask == blockNumber);
                     drawRepeatShape(dl,
                                     repeatBlockHeader.headerMin,
                                     repeatBlockHeader.headerMax,
                                     minimumPos,
                                     maximumPos,
-                                    selected == repeatBlockHeader.startIndex);
+                                    selected == repeatBlockHeader.startIndex,
+                                    repeatRunning);
                     openRepeats.pop_back();
                 }
                 else if (block.type != CodeBlockType_E::REPEAT_N_TIMES)
@@ -221,7 +231,8 @@ void TestScript::drawMainScriptMenu()
                                         minimumPos,
                                         maximumPos,
                                         blockGroup[block.type],
-                                        selected == blockNumber);
+                                        selected == blockNumber,
+                                        runningTask == blockNumber);
                 }
                 dl->ChannelsSetCurrent(1);
 
@@ -236,7 +247,8 @@ void TestScript::drawMainScriptMenu()
                                     repeatBlockHeader.headerMin,
                                     repeatBlockHeader.headerMax,
                                     CodeGroupType_E::GROUP_CONTROL,
-                                    selected == repeatBlockHeader.startIndex);
+                                    selected == repeatBlockHeader.startIndex,
+                                    runningTask == repeatBlockHeader.startIndex);
             dl->ChannelsSetCurrent(1);
 
             dl->ChannelsMerge();
@@ -489,6 +501,13 @@ void TestScript::drawMoveToPosFunction(CodeBlock_S& block)
     ImGui::SameLine();
     ImGui::SetNextItemWidth(70);
     ImGui::InputFloat("##pos", &block.task.movePosition, 0.0f, 0.0f, "%.2f");
+
+    ImGui::SameLine();
+    ImGui::Text("rad with position margin");
+
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(70);
+    ImGui::InputFloat("##pos_window", &block.task.setWindowPosition, 0.0f, 0.0f, "%.2f");
 
     ImGui::SameLine();
     ImGui::Text("rad");
@@ -749,8 +768,12 @@ int TestScript::findLoopEnd(int start)
     return (int)script.size() - 1;
 }
 
-void TestScript::drawBlockBackground(
-    ImDrawList* dl, ImVec2 minimumPos, ImVec2 maximumPos, CodeGroupType_E group, bool isSelected)
+void TestScript::drawBlockBackground(ImDrawList*     dl,
+                                     ImVec2          minimumPos,
+                                     ImVec2          maximumPos,
+                                     CodeGroupType_E group,
+                                     bool            isSelected,
+                                     bool            isRunning)
 {
     const float pad_x = GuiStyle::insideWindowPadding_x;
 
@@ -789,6 +812,8 @@ void TestScript::drawBlockBackground(
 
     if (isSelected)
         dl->AddRect(minimumPos, maximumPos, IM_COL32(255, 255, 255, 255), rounding, 0, 2.0f);
+    if (isRunning)
+        dl->AddRect(minimumPos, maximumPos, IM_COL32(80, 255, 120, 255), rounding, 0, 3.0f);
 }
 
 void TestScript::drawRepeatShape(ImDrawList* dl,
@@ -796,7 +821,8 @@ void TestScript::drawRepeatShape(ImDrawList* dl,
                                  ImVec2      headerMax,
                                  ImVec2      footerMin,
                                  ImVec2      footerMax,
-                                 bool        isSelected)
+                                 bool        isSelected,
+                                 bool        isRunning)
 {
     const float pad_x    = GuiStyle::insideWindowPadding_x;
     const float barWidth = 12.0f;

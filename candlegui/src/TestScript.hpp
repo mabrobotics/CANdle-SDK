@@ -128,14 +128,19 @@ class TestScript
     ImVec4      getGroupColor(CodeGroupType_E group);
     std::string getModeName(mab::MdMode_E& modeName);
     int         findLoopEnd(int start);
-    void        drawBlockBackground(
-        ImDrawList* dl, ImVec2 mn, ImVec2 mx, CodeGroupType_E group, bool isSelected);
-    void drawRepeatShape(ImDrawList* dl,
-                         ImVec2      headerMin,
-                         ImVec2      headerMax,
-                         ImVec2      footerMin,
-                         ImVec2      footerMax,
-                         bool        isSelected);
+    void        drawBlockBackground(ImDrawList*     dl,
+                                    ImVec2          mn,
+                                    ImVec2          mx,
+                                    CodeGroupType_E group,
+                                    bool            isSelected,
+                                    bool            isRunning);
+    void        drawRepeatShape(ImDrawList* dl,
+                                ImVec2      headerMin,
+                                ImVec2      headerMax,
+                                ImVec2      footerMin,
+                                ImVec2      footerMax,
+                                bool        isSelected,
+                                bool        isRunning);
 
     void drawMDSelectCombo(mab::canId_t& id, const std::vector<mab::canId_t>& usedIds);
 };
