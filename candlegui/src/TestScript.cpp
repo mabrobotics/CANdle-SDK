@@ -45,8 +45,10 @@ void TestScript::drawSelectBlocksMenu()
                           ImGuiChildFlags_Borders,
                           GuiStyle::flagsBackMenu))
     {
-        bool testOngoing = m_data->testOngoing;
-        if (testOngoing)
+        bool testOngoing        = m_data->testOngoing;
+        bool instructionStarted = m_data->instructionStarted;
+        bool disabled           = (testOngoing || instructionStarted);
+        if (disabled)
             ImGui::BeginDisabled();
 
         ImGui::PushFont(nullptr, GuiStyle::headerFontSize);
@@ -78,7 +80,7 @@ void TestScript::drawSelectBlocksMenu()
             }
         }
 
-        if (testOngoing)
+        if (disabled)
         {
             ImGui::EndDisabled();
         }
@@ -123,6 +125,9 @@ void TestScript::drawMainScriptMenu()
         {
             ImGui::EndDisabled();
         }
+
+        ImGui::SameLine();
+        drawStopInstructionButton();
 
         if (ImGui::BeginChild(
                 "##ScriptBackground", ImGui::GetContentRegionAvail(), ImGuiChildFlags_None))
@@ -442,8 +447,31 @@ void TestScript::drawStartInstructionButton()
             m_data->scriptTasks[i].type = script[i].type;
         }
 
+        for (int i = 0; i < numberOfTasks; i++)
+        {
+            if (script[i].type == CodeBlockType_E::REPEAT_N_TIMES)
+            {
+                int end                         = findLoopEnd(i);
+                m_data->scriptTasks[i].jumpTo   = end;
+                m_data->scriptTasks[end].jumpTo = i;
+            }
+        }
+
         m_data->scriptTaskCounter  = numberOfTasks;
         m_data->instructionStarted = true;
+    }
+
+    GuiStyle::endButtonStyle();
+}
+
+void TestScript::drawStopInstructionButton()
+{
+    GuiStyle::buttonCloseStyle();
+    if (ImGui::Button("Stop Instruction", ImVec2(120.f, GuiStyle::mediumButtonHeight)))
+    {
+        std::lock_guard<std::mutex> lock(m_data->mtx);
+
+        m_data->instructionStopped = true;
     }
 
     GuiStyle::endButtonStyle();

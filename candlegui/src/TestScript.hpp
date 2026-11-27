@@ -105,6 +105,7 @@ class TestScript
 
     // Button Draw Functions
     void drawStartInstructionButton();
+    void drawStopInstructionButton();
 
     // Block Draw Functions
     void drawBlockContent(CodeBlock_S& block, float footerWidth);

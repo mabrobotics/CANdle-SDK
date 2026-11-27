@@ -38,8 +38,10 @@ class HardwareCandle
     std::chrono::steady_clock::time_point waitEndTime;
 
     void updateScript();
+    void stopScript();
     void startTask(Task_S& task);
     bool isTaskDone(Task_S& task);
+    int  nextTask(int index);
 
     // ID config
     const mab::canId_t MAX_VALID_ID        = 0x7FF;
@@ -51,6 +53,8 @@ class HardwareCandle
     static constexpr std::chrono::milliseconds STATUS_PERIOD{100};
     static constexpr std::chrono::milliseconds SLOW_PERIOD{100};
     std::chrono::steady_clock::time_point      lastStatusTime{};
+    std::chrono::steady_clock::time_point      nextMoveToPositionStatusCheck;
+    std::chrono::steady_clock::time_point      moveToPositionStartTime;
     std::chrono::steady_clock::time_point      monitorStartTime = std::chrono::steady_clock::now();
     std::chrono::steady_clock::time_point      lastSlowTime{};
     inline static std::map<mab::canId_t, std::chrono::time_point<std::chrono::steady_clock>>

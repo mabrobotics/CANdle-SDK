@@ -125,6 +125,8 @@ struct Task_S
 
     // Repeat
     int repeatNumber = 1;
+    int jumpTo       = -1;
+    int loopsLeft    = 0;
 };
 
 struct commonMemory_S
@@ -251,6 +253,7 @@ struct commonMemory_S
     // Logic
     std::atomic<bool> testStarted{false};
     std::atomic<bool> instructionStarted{false};
+    std::atomic<bool> instructionStopped{false};
 
     std::atomic<bool> buttonDiscoverMdPressed{false};
     std::atomic<bool> buttonSelectMdPressed{false};

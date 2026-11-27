@@ -396,22 +396,35 @@ void HardwareCandle::updateScript()
 
     if (isTaskDone(task))
     {
-        tempTaskCounter++;
-        taskStarted = false;
+        tempTaskCounter = nextTask(tempTaskCounter);
+        taskStarted     = false;
 
         if (tempTaskCounter >= localTaskCounter)
         {
-            scriptRunning              = false;
-            m_data->instructionOngoing = false;
+            scriptRunning = false;
         }
     }
+}
+
+void HardwareCandle::stopScript()
+{
+    scriptRunning   = false;
+    taskStarted     = false;
+    tempTaskCounter = 0;
+    addedMds.clear();
 }
 
 void HardwareCandle::startTask(Task_S& task)
 {
     switch (task.type)
     {
+        case CodeBlockType_E::REPEAT_N_TIMES:
+            task.loopsLeft = task.repeatNumber;
+            break;
+        case CodeBlockType_E::REPEAT_END:
+            break;
         case CodeBlockType_E::MOVE_TO_POSITION:
+            moveToPositionStartTime = std::chrono::steady_clock::now();
             for (mab::MD* md : addedMds)
             {
                 md->setPositionWindow(task.setWindowPosition);
@@ -448,6 +461,7 @@ void HardwareCandle::startTask(Task_S& task)
 
                 md->init();
                 md->enable();
+                md->zero();
 
                 addedMds.push_back(md);
             }
@@ -465,10 +479,10 @@ void HardwareCandle::startTask(Task_S& task)
                 switch (addedMode)
                 {
                     case mab::MdMode_E::VELOCITY_PID:
-                        md->setVelocityPIDparam(task.setKp, task.setKi, task.setKd, 0.0f);
+                        md->setVelocityPIDparam(task.setKp, task.setKi, task.setKd, 1.0f);
                         break;
                     case mab::MdMode_E::POSITION_PID:
-                        md->setPositionPIDparam(task.setKp, task.setKi, task.setKd, 0.0f);
+                        md->setPositionPIDparam(task.setKp, task.setKi, task.setKd, 1.0f);
                         break;
                     default:
                         break;
@@ -488,27 +502,57 @@ bool HardwareCandle::isTaskDone(Task_S& task)
         case CodeBlockType_E::WAIT:
             return std::chrono::steady_clock::now() >= waitEndTime;
         case CodeBlockType_E::MOVE_TO_POSITION:
+        {
+            auto now = std::chrono::steady_clock::now();
+            if (now < nextMoveToPositionStatusCheck)
+                return false;
+            nextMoveToPositionStatusCheck = now + std::chrono::milliseconds(10);
+
+            if (now - moveToPositionStartTime > std::chrono::seconds(10))
+            {
+                tempTaskCounter = nextTask(tempTaskCounter);
+                return false;
+            }
+
             for (mab::MD* md : addedMds)
             {
-                md->readRegisters(md->m_mdRegisters.quickStatus);
-                mab::MDStatus::decode(md->m_mdRegisters.quickStatus.value, statuses.quickStatus);
+                md->readRegisters(md->m_mdRegisters.position, md->m_mdRegisters.velocity);
+                float pos = float(md->m_mdRegisters.position.value);
+                float vel = float(md->m_mdRegisters.velocity.value);
 
-                bool reachedPosition = false;
-                for (const auto& [bit, status] : statuses.quickStatus)
-                {
-                    if (bit == mab::MDStatus::QuickStatusBits::TargetPositionReached)
-                    {
-                        reachedPosition = status.isSet();
-                        break;
-                    }
-                }
-                if (!reachedPosition)
+                if (std::abs(task.movePosition - pos) > task.setWindowPosition ||
+                    std::abs(vel) > 0.1f)
                     return false;
             }
+
+            for (mab::MD* md : addedMds)
+            {
+                md->zero();
+                md->setTargetPosition(0.0f);
+            }
             return true;
+        }
         default:
             return true;
     }
+}
+
+int HardwareCandle::nextTask(int index)
+{
+    Task_S& task = localTasks[index];
+
+    if (task.type == CodeBlockType_E::REPEAT_N_TIMES && task.loopsLeft <= 0)
+        return task.jumpTo + 1;
+
+    if (task.type == CodeBlockType_E::REPEAT_END)
+    {
+        Task_S& header = localTasks[task.jumpTo];
+        header.loopsLeft--;
+        if (header.loopsLeft > 0)
+            return task.jumpTo + 1;
+    }
+
+    return index + 1;
 }
 
 void HardwareCandle::init()
@@ -564,6 +608,12 @@ void HardwareCandle::candleLoop(std::atomic<bool>& isRunning)
             }
             m_data->instructionOngoing = scriptRunning;
             m_data->currentTask        = tempTaskCounter;
+
+            if (m_data->instructionStopped)
+            {
+                stopScript();
+                m_data->instructionStopped = false;
+            }
         }
 
         std::chrono::steady_clock::time_point statusNow = std::chrono::steady_clock::now();
@@ -670,6 +720,7 @@ void HardwareCandle::candleLoop(std::atomic<bool>& isRunning)
                 m_data->testOngoing     = false;
                 m_data->candleAvailable = false;
                 mds.clear();
+                stopScript();
                 mdStatusLocal.clear();
                 m_data->mdStatus.clear();
                 m_data->devicePlotsCount.store(0, std::memory_order_release);
@@ -691,6 +742,7 @@ void HardwareCandle::candleLoop(std::atomic<bool>& isRunning)
                 m_data->candleAvailable = false;
                 m_data->updatedVersion  = false;
                 mds.clear();
+                stopScript();
                 mdStatusLocal.clear();
                 m_data->mdStatus.clear();
                 m_data->devicePlotsCount.store(0, std::memory_order_release);
@@ -716,6 +768,7 @@ void HardwareCandle::candleLoop(std::atomic<bool>& isRunning)
                 {
                     std::lock_guard<std::mutex> lock(m_data->mtx);
                     mds.clear();
+                    stopScript();
                 }
                 mdListChanged = true;
             }
@@ -767,7 +820,8 @@ void HardwareCandle::candleLoop(std::atomic<bool>& isRunning)
                             if (elapsed > md_timeout)
                             {
                                 mab::canId_t removeID = md.m_canId;
-                                it                    = mds.erase(it);
+                                stopScript();
+                                it = mds.erase(it);
 
                                 m_data->selectedMD = false;
 
