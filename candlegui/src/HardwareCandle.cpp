@@ -1,6 +1,7 @@
 #include "HardwareCandle.hpp"
 #include <chrono>
 #include <cstring>
+#include <iostream>
 #include <memory>
 #include <mutex>
 #include "MD.hpp"
@@ -410,10 +411,23 @@ void HardwareCandle::startTask(Task_S& task)
 {
     switch (task.type)
     {
+        case CodeBlockType_E::MOVE_TO_POSITION:
+            for (mab::MD* md : addedMds)
+            {
+                md->setPositionWindow(task.setWindowPosition);
+                md->setTargetPosition(task.movePosition);
+            }
+            break;
         case CodeBlockType_E::MOVE_VELOCITY:
             for (mab::MD* md : addedMds)
             {
                 md->setTargetVelocity(task.moveVelocity);
+            }
+            break;
+        case CodeBlockType_E::MOVE_TORQUE:
+            for (mab::MD* md : addedMds)
+            {
+                md->setTargetTorque(task.moveTorque);
             }
             break;
         case CodeBlockType_E::WAIT:
@@ -424,6 +438,7 @@ void HardwareCandle::startTask(Task_S& task)
             break;
         }
         case CodeBlockType_E::ADD_MDS:
+            addedMds.clear();
             for (int i = 0; i < (int)task.mdIds.size(); i++)
             {
                 mab::MD* md = findMD(task.mdIds[i]);
@@ -432,6 +447,7 @@ void HardwareCandle::startTask(Task_S& task)
                     continue;
 
                 md->init();
+                md->enable();
 
                 addedMds.push_back(md);
             }
@@ -471,6 +487,25 @@ bool HardwareCandle::isTaskDone(Task_S& task)
     {
         case CodeBlockType_E::WAIT:
             return std::chrono::steady_clock::now() >= waitEndTime;
+        case CodeBlockType_E::MOVE_TO_POSITION:
+            for (mab::MD* md : addedMds)
+            {
+                md->readRegisters(md->m_mdRegisters.quickStatus);
+                mab::MDStatus::decode(md->m_mdRegisters.quickStatus.value, statuses.quickStatus);
+
+                bool reachedPosition = false;
+                for (const auto& [bit, status] : statuses.quickStatus)
+                {
+                    if (bit == mab::MDStatus::QuickStatusBits::TargetPositionReached)
+                    {
+                        reachedPosition = status.isSet();
+                        break;
+                    }
+                }
+                if (!reachedPosition)
+                    return false;
+            }
+            return true;
         default:
             return true;
     }
@@ -523,7 +558,6 @@ void HardwareCandle::candleLoop(std::atomic<bool>& isRunning)
 
                 m_data->instructionStarted = false;
 
-                addedMds.clear();
                 tempTaskCounter = 0;
                 taskStarted     = false;
                 scriptRunning   = (localTaskCounter > 0);

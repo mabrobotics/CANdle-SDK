@@ -120,6 +120,9 @@ struct Task_S
     float moveVelocity;
     float moveTorque;
 
+    float setWindowPosition;
+    float setWindowVelocity;
+
     // Repeat
     int repeatNumber = 1;
 };
