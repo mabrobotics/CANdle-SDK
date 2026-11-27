@@ -2325,7 +2325,7 @@ void GraphicInterface::drawValuesVelocity()
         if (GuiStyle::buttonColorInputFloat(
                 "##hidden_label", &cursorBHorPositionVelTemp, 0.0f, 0.0f, "%.3f rad/s"))
         {
-            cursorBHorPositionVelTemp = cursorBHorPositionVelTemp;
+            cursorBHorPositionVel = cursorBHorPositionVelTemp;
         }
         ImGui::PopID();
 
