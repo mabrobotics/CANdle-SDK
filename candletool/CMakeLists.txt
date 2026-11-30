@@ -180,12 +180,14 @@ elseif(UNIX)
     WORLD_WRITE
     COMPONENT _configs)
 
-  install(
-    FILES
-    ${CMAKE_CURRENT_SOURCE_DIR}/template_package/etc/udev/rules.d/99-candletool.rules
-    DESTINATION "/${CMAKE_INSTALL_SYSCONFDIR}/udev/rules.d/"
-    COMPONENT rules)
-  list(APPEND CANDLETOOL_CPACK_COMPONENTS rules)
+  if(NOT APPLE)
+    install(
+      FILES
+      ${CMAKE_CURRENT_SOURCE_DIR}/template_package/etc/udev/rules.d/99-candletool.rules
+      DESTINATION "/${CMAKE_INSTALL_SYSCONFDIR}/udev/rules.d/"
+      COMPONENT rules)
+    list(APPEND CANDLETOOL_CPACK_COMPONENTS rules)
+  endif()
 
   install(
     FILES
