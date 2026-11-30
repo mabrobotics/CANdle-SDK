@@ -87,6 +87,8 @@ target_compile_definitions(
 )
 
 target_link_libraries(candletool CLI11)
+# Bundled CLI11 first, before any system-wide copy (e.g. Homebrew) that may be older
+target_include_directories(candletool BEFORE PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/3rd_party/CLI11/include)
 
 # add_unit_test_executable(pds_cli_test tests/pds_cli_test.cpp)
 # target_include_directories(pds_cli_test PRIVATE include)

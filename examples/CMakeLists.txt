@@ -27,11 +27,9 @@ foreach(testsourcefile ${APP_SOURCES})
 
     target_include_directories(${executable} PRIVATE ${COMMON_INCLUDES})
 
-    target_link_libraries(${executable} PRIVATE
-        pthread
-        candle
-        -static-libstdc++
-        -static-libgcc
-    )
+    target_link_libraries(${executable} PRIVATE pthread candle)
+    if(NOT APPLE)
+        target_link_libraries(${executable} PRIVATE -static-libstdc++ -static-libgcc)
+    endif()
 endforeach()
 add_subdirectory(unit_test)
