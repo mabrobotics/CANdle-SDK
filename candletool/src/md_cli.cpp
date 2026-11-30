@@ -1112,9 +1112,15 @@ namespace mab
                                  << std::endl;
                         if (readableRegisters.auxEncoderMode.value ==
                             MDAuxEncoderModeValue_S::toNumeric("DUAL"))
+                        {
+                            m_logger << "[DUAL Encoder]" << std::endl;
                             m_logger << " - abs position: " << std::setprecision(2)
                                      << readableRegisters.dualEncoderAbsPosition.value << " rad"
                                      << std::endl;
+                            m_logger << " - gear ratio (m/a): "
+                                     << readableRegisters.dualEncoderTeethMain.value << "/"
+                                     << readableRegisters.dualEncoderTeethAux.value << std::endl;
+                        }
                     }
                 }
 
