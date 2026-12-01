@@ -532,7 +532,7 @@ namespace mab
                     if (md->writeRegister(registers.runCalibrateAuxEncoderCmd) != MD::Error_t::OK)
                         return;
 
-                    constexpr f32 heuristicAuxTimeScale = 0.072f;
+                    constexpr f32 heuristicAuxTimeScale = 0.068f;
                     f32 auxCalibrationTime = (1.f / registers.motorGearRatio.value) *
                                              registers.motorPolePairs.value * heuristicAuxTimeScale;
                     waitForCalibration(fmaxf(12.f, auxCalibrationTime));
