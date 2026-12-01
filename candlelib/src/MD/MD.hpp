@@ -531,11 +531,13 @@ namespace mab
                 return Error_t::REQUEST_INVALID;
             }
 
-            auto            payload = serializeMDRegisters(regs);
-            std::vector<u8> frame(payload.size() + 2);
-            frame[0] = (u8)MdFrameId_E::WRITE_REGISTER;
-            frame[1] = 0x0;
-            memcpy(frame.data() + 2, payload.data(), payload.size());
+            std::vector<u8> frame;
+            frame.push_back((u8)MdFrameId_E::WRITE_REGISTER);
+            frame.push_back((u8)0x0);
+            std::vector<u8> payload = serializeMDRegisters(regs);
+            frame.reserve(frame.size() + payload.size());
+            for (auto byte : payload)
+                frame.push_back(byte);
             auto readRegResult = transferCanFrame(frame, frame.size());
 
             MdFrameId_E frameId = (MdFrameId_E)readRegResult.first.at(0);
@@ -578,13 +580,13 @@ namespace mab
         {
             m_log.debug("Submitting frame transfer request...");
 
-            // Sized up front + memcpy: GCC 13 emits a false -Wstringop-overflow on
-            // push_back followed by insert
-            auto            payload = serializeMDRegisters(regs);
-            std::vector<u8> frame(payload.size() + 2);
-            frame[0] = (u8)MdFrameId_E::WRITE_REGISTER_LEGACY;
-            frame[1] = 0x0;
-            memcpy(frame.data() + 2, payload.data(), payload.size());
+            std::vector<u8> frame;
+            frame.push_back((u8)MdFrameId_E::WRITE_REGISTER_LEGACY);
+            frame.push_back((u8)0x0);
+            std::vector<u8> payload = serializeMDRegisters(regs);
+            frame.reserve(frame.size() + payload.size());
+            for (auto byte : payload)
+                frame.push_back(byte);
             auto writeRegResultFuture =
                 m_candle->transferCANFrameAsync(m_canId, frame, frame.size());
             return std::async(
