@@ -534,8 +534,10 @@ namespace mab
             std::vector<u8> frame;
             frame.push_back((u8)MdFrameId_E::WRITE_REGISTER);
             frame.push_back((u8)0x0);
-            auto payload = serializeMDRegisters(regs);
-            frame.insert(frame.end(), payload.begin(), payload.end());
+            std::vector<u8> payload = serializeMDRegisters(regs);
+            frame.reserve(frame.size() + payload.size());
+            for (auto byte : payload)
+                frame.push_back(byte);
             auto readRegResult = transferCanFrame(frame, frame.size());
 
             MdFrameId_E frameId = (MdFrameId_E)readRegResult.first.at(0);
@@ -581,8 +583,10 @@ namespace mab
             std::vector<u8> frame;
             frame.push_back((u8)MdFrameId_E::WRITE_REGISTER_LEGACY);
             frame.push_back((u8)0x0);
-            auto payload = serializeMDRegisters(regs);
-            frame.insert(frame.end(), payload.begin(), payload.end());
+            std::vector<u8> payload = serializeMDRegisters(regs);
+            frame.reserve(frame.size() + payload.size());
+            for (auto byte : payload)
+                frame.push_back(byte);
             auto writeRegResultFuture =
                 m_candle->transferCANFrameAsync(m_canId, frame, frame.size());
             return std::async(
