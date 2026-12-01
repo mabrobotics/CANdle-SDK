@@ -425,8 +425,8 @@ namespace mab
                     {
                         registers.motorResistance = 0.f;
                         registers.motorInductance = 0.f;
-                        if (md->writeRegisters(registers.motorResistance,
-                                               registers.motorInductance) != MD::Error_t::OK)
+                        if (md->writeRegisters(registers.motorResistance) != MD::Error_t::OK ||
+                            md->writeRegisters(registers.motorInductance) != MD::Error_t::OK)
                         {
                             m_logger.error("Could not clear motor resistance and inductance!");
                             return;
@@ -1048,8 +1048,12 @@ namespace mab
                          << " rpm/V)" << std::endl;
                 m_logger << std::fixed << "- R: " << std::setprecision(3)
                          << readableRegisters.motorResistance.value
-                         << " Ohm. L: " << std::setprecision(6)
-                         << readableRegisters.motorInductance.value << " H" << std::endl;
+                         << " Ohm (p-p: " << 2.f * readableRegisters.motorResistance.value
+                         << " Ohm)" << std::endl;
+                m_logger << std::fixed << "- L: " << std::setprecision(6)
+                         << readableRegisters.motorInductance.value
+                         << " H (p-p: " << 2.f * readableRegisters.motorInductance.value << " H)"
+                         << std::endl;
                 m_logger << "- torque bandwidth: " << readableRegisters.motorTorqueBandwidth.value
                          << " Hz" << std::endl;
                 m_logger << "- max current: " << std::setprecision(1)
