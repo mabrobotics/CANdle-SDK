@@ -1,5 +1,5 @@
 [build-system]
-requires = ["scikit-build-core", "pybind11"]
+requires = ["scikit-build-core", "pybind11>=3.0,<4"]
 build-backend = "scikit_build_core.build"
 
 [project]
@@ -31,7 +31,6 @@ install.strip = false
 
 [tool.scikit-build.cmake.define]
 CANDLESDK_BUILD_PYTHON = "ON"
-PYBIND11_FINDPYTHON = "OFF"
 
 [tool.cibuildwheel]
 build-frontend = "build[uv]"
@@ -44,5 +43,5 @@ skip = [
     "*musllinux*",
     "cp*t-*",
 ]
-linux.before-build = "yum -y install libusbx-devel libusb-devel glfw-devel mesa-libGL-devel pkgconf-pkg-config"
+linux.before-all = "yum -y install libusbx-devel"
 windows.archs = ["AMD64"]
