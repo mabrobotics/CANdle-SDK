@@ -260,7 +260,7 @@ To build wheels for multiple libc/Python version combinations at once, use:
 pipx run cibuildwheel --platform linux
 ```
 
-Then install the wheel matching your platform, e.g. `python -m pip install ./dist/candlesdk-1.5.0-cp310-cp310-linux_x86_64.whl` for CPython 3.10, glibc, x86-64.
+Then install the wheel matching your platform, e.g. `python -m pip install ./dist/candlesdk-1.5.2-cp312-cp312-linux_x86_64.whl` for CPython 3.12, glibc, x86-64.
 
 ---
 
