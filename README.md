@@ -257,7 +257,7 @@ Dependencies are listed inside `pyproject.toml`. To build a wheel for the curren
 To build wheels for multiple libc/Python version combinations at once, use:
 
 ```bash
-./launch/pythonBuildWheel.sh
+pipx run cibuildwheel --platform linux
 ```
 
 Then install the wheel matching your platform, e.g. `python -m pip install ./dist/candlesdk-1.5.0-cp310-cp310-linux_x86_64.whl` for CPython 3.10, glibc, x86-64.
