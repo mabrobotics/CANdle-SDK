@@ -437,29 +437,49 @@ namespace mab
                 // Perform main encoder calibration
                 f32 calibrationTime = 40;  // seconds
                 if (isVersionAtLeast(getMdFirmwareVersion(*md), 3, 0, 0))
-                    calibrationTime = 25;
+                    calibrationTime = 16;
 
                 // Wait up to calibrationTime, finish early once the "routine in progress" flag
-                // has been seen and then cleared (older firmware never sets it -> full wait)
-                auto waitForCalibration = [&]()
+                // has been seen and then cleared (older firmware never sets it -> full wait).
+                // On success the drive then saves and resets: wait until it answers again,
+                // no failed read within RESET_GRACE after the routine means no reset.
+                // If the routine is still running at calibrationTime, keep waiting up to MAX_WAIT.
+                auto waitForCalibration = [&](f32 calibrationTime)
                 {
                     constexpr u32 ROUTINE_BIT =
                         1u << (u32)MDStatus::MiscStatusBits::WarnRoutineInProgress;
-                    bool seenRunning = false;
-                    f32  dt          = 0.25;
+                    constexpr f32 RESET_GRACE = 1.0f;    // s
+                    constexpr f32 MAX_WAIT    = 120.0f;  // s, guards against a stuck flag
+                    bool          seenRunning = false;
+                    bool          running     = false;
+                    bool          seenReset   = false;
+                    f32           doneAt      = -1.f;
+                    f32           dt          = 0.25;
                     // drive resets after calibration, failed reads are expected -> mute them
                     md->setLogLevel(Logger::LogLevel_E::SILENT);
-                    for (f32 t = 0.; t < calibrationTime; t += dt)
+                    for (f32 t = 0.; t < MAX_WAIT; t += dt)
                     {
-                        m_logger.progress(t / (f32)calibrationTime);
+                        bool busy = running || doneAt >= 0.f;
+                        if (t >= calibrationTime && !busy)
+                            break;
+                        m_logger.progress(fminf(t / (f32)calibrationTime, 0.99f));
                         usleep(dt * 1'000'000);
-                        if (md->readRegister(registers.miscStatus) != MD::Error_t::OK)
+                        bool ok = md->readRegister(registers.miscStatus) == MD::Error_t::OK;
+                        if (doneAt >= 0.f)
+                        {
+                            if (!ok)
+                                seenReset = true;
+                            else if (seenReset || t - doneAt >= RESET_GRACE)
+                                break;
                             continue;
-                        bool running = registers.miscStatus.value & ROUTINE_BIT;
+                        }
+                        if (!ok)
+                            continue;
+                        running = registers.miscStatus.value & ROUTINE_BIT;
                         if (running)
                             seenRunning = true;
                         else if (seenRunning)
-                            break;
+                            doneAt = t;
                     }
                     md->setLogLevel(std::nullopt);
                     m_logger.progress(1.0f);  // Ensure progress is at 100%
@@ -472,7 +492,7 @@ namespace mab
                     if (md->writeRegister(registers.runCalibrateCmd) != MD::Error_t::OK)
                         m_logger.error("Main encoder calibration failed!");
 
-                    waitForCalibration();
+                    waitForCalibration(calibrationTime);
 
                     // Check if main encoder calibration was successful
                     auto mainEncoderStatus = md->getMainEncoderStatus();
@@ -502,12 +522,20 @@ namespace mab
                         m_logger.error("Could not read gear ratio from MD!");
                         return;
                     }
+                    if (md->readRegister(registers.motorPolePairs) != MD::Error_t::OK)
+                    {
+                        m_logger.error("Could not read pole pairs from MD!");
+                        return;
+                    }
                     // Calibrate
                     registers.runCalibrateAuxEncoderCmd = 1;
                     if (md->writeRegister(registers.runCalibrateAuxEncoderCmd) != MD::Error_t::OK)
                         return;
 
-                    waitForCalibration();
+                    constexpr f32 heuristicAuxTimeScale = 0.072f;
+                    f32 auxCalibrationTime = (1.f / registers.motorGearRatio.value) *
+                                             registers.motorPolePairs.value * heuristicAuxTimeScale;
+                    waitForCalibration(fmaxf(12.f, auxCalibrationTime));
 
                     // Check if aux encoder calibration was successful
                     auto auxEncoderStatus = md->getOutputEncoderStatus();
@@ -1493,12 +1521,12 @@ namespace mab
                 }
 
                 // Wait testTime, then keep waiting while the "routine in progress" flag is set
-                constexpr u32 ROUTINE_BIT =
-                    1u << (u32)MDStatus::MiscStatusBits::WarnRoutineInProgress;
-                f32 testTime   = 12;
-                f32 maxWait    = 60;
-                f32 dt         = 0.25;
-                f32 t          = 0.f;
+                constexpr u32 ROUTINE_BIT = 1u
+                                            << (u32)MDStatus::MiscStatusBits::WarnRoutineInProgress;
+                f32           testTime    = 12;
+                f32           maxWait     = 60;
+                f32           dt          = 0.25;
+                f32           t           = 0.f;
                 for (; t < maxWait; t += dt)
                 {
                     m_logger.progress(t < testTime ? t / testTime : 1.f);
