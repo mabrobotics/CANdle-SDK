@@ -51,7 +51,7 @@ if(NOT SUPPRESS_WARN)
   if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     add_compile_options(-Wfatal-errors -Wall -Wextra -Wpedantic
                         -Wno-unused-parameter -Wno-missing-field-initializers)
-    if(NOT WIN32)
+    if(NOT WIN32 AND NOT APPLE)
       add_compile_options(-Werror)
     endif()
   

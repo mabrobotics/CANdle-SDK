@@ -37,7 +37,7 @@ message(
     "\nCANDLE_BUILD_SHARED: ${CANDLE_BUILD_SHARED}\nCANDLE_BUILD_STATIC: ${CANDLE_BUILD_STATIC}"
 )
 
-if(UNIX)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     set(UNIX_ONLY_SOURCES src/communication_interface/SPI.cpp)
 endif()
 
@@ -134,7 +134,7 @@ if(MAKE_TESTS)
                                                  src/communication_interface/)
     target_link_libraries(usb_v2_test PRIVATE logger shared_data candle)
 
-    if(UNIX)
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         add_unit_test_executable(spi_v2_test
                              src/communication_interface/SPI_test.cpp)
         target_sources(spi_v2_test PRIVATE src/communication_interface/SPI.cpp)

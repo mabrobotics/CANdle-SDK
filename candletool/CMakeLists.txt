@@ -88,6 +88,8 @@ target_compile_definitions(
 )
 
 target_link_libraries(candletool CLI11)
+# Bundled CLI11 first, before any system-wide copy (e.g. Homebrew) that may be older
+target_include_directories(candletool BEFORE PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/3rd_party/CLI11/include)
 
 # add_unit_test_executable(pds_cli_test tests/pds_cli_test.cpp)
 # target_include_directories(pds_cli_test PRIVATE include)
@@ -181,12 +183,14 @@ elseif(UNIX)
     WORLD_WRITE
     COMPONENT _configs)
 
-  install(
-    FILES
-    ${CMAKE_CURRENT_SOURCE_DIR}/template_package/etc/udev/rules.d/99-candletool.rules
-    DESTINATION "/${CMAKE_INSTALL_SYSCONFDIR}/udev/rules.d/"
-    COMPONENT rules)
-  list(APPEND CANDLETOOL_CPACK_COMPONENTS rules)
+  if(NOT APPLE)
+    install(
+      FILES
+      ${CMAKE_CURRENT_SOURCE_DIR}/template_package/etc/udev/rules.d/99-candletool.rules
+      DESTINATION "/${CMAKE_INSTALL_SYSCONFDIR}/udev/rules.d/"
+      COMPONENT rules)
+    list(APPEND CANDLETOOL_CPACK_COMPONENTS rules)
+  endif()
 
   install(
     FILES

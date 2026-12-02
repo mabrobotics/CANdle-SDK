@@ -16,12 +16,12 @@ using namespace mab;
 class CandleFrameAdapterTest : public ::testing::Test
 {
   public:
-    void mockReadWrite(std::stop_token stoken, mab::CANdleFrameAdapter* cfaPtr)
+    void mockReadWrite(mab::CANdleFrameAdapter* cfaPtr)
     {
-        while (!stoken.stop_requested())
+        while (!m_stopRequested.load())
         {
             m_binSem.acquire();
-            if (stoken.stop_requested())
+            if (m_stopRequested.load())
                 break;
             auto fr = cfaPtr->getPackedFrame();
             cfaPtr->parsePackedFrame(fr.first, fr.second.load());
@@ -56,7 +56,7 @@ TEST_F(CandleFrameAdapterTest, simultaneousReadWrite)
 {
     mab::CANdleFrameAdapter cfa(m_sync);
 
-    std::jthread thread(&CandleFrameAdapterTest::mockReadWrite, this, &cfa);
+    std::thread thread(&CandleFrameAdapterTest::mockReadWrite, this, &cfa);
 
     std::vector<std::future<std::pair<std::vector<u8>, CANdleFrameAdapter::Error_t>>> futures;
 
@@ -77,15 +77,16 @@ TEST_F(CandleFrameAdapterTest, simultaneousReadWrite)
         auto result = future.get();
         EXPECT_EQ(CANdleFrameAdapter::Error_t::OK, result.second);
     }
-    thread.request_stop();
+    m_stopRequested.store(true);
     m_binSem.release();
+    thread.join();
 }
 
 TEST_F(CandleFrameAdapterTest, readerFailError)
 {
     mab::CANdleFrameAdapter cfa(m_sync);
 
-    std::jthread thread(&CandleFrameAdapterTest::mockReadWrite, this, &cfa);
+    std::thread thread(&CandleFrameAdapterTest::mockReadWrite, this, &cfa);
 
     std::vector<std::future<std::pair<std::vector<u8>, CANdleFrameAdapter::Error_t>>> futures;
 
@@ -105,9 +106,10 @@ TEST_F(CandleFrameAdapterTest, readerFailError)
     for (auto& future : futures)
     {
         auto result = future.get();
-        thread.request_stop();
+        m_stopRequested.store(true);
         m_binSem.release();
         lastResult = result.second;
     }
+    thread.join();
     EXPECT_EQ(CANdleFrameAdapter::Error_t::READER_TIMEOUT, lastResult);
 }

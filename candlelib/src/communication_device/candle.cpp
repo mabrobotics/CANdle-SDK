@@ -9,7 +9,7 @@ namespace mab
 {
     Candle::~Candle()
     {
-        m_cfTransferThread.request_stop();
+        m_cfTransferStop.store(true);
         if (m_cfTransferThread.joinable())
             m_cfTransferThread.join();
         m_log.debug("Deconstructing Candle, do not reuse any handles provided by it!\n");
@@ -49,9 +49,12 @@ namespace mab
                 if (!this->m_cfTransferThread.joinable() || !this->m_cfTransferAlive.load())
                 {
                     this->m_log.debug("Spinning up CF transfer thread");
+                    // Not alive means the loop has returned, so this join does not block
+                    if (this->m_cfTransferThread.joinable())
+                        this->m_cfTransferThread.join();
+                    this->m_cfTransferStop.store(false);
                     this->m_cfTransferAlive.store(true);
-                    this->m_cfTransferThread = std::jthread([this](std::stop_token stoken)
-                                                            { this->cfTransferLoop(stoken); });
+                    this->m_cfTransferThread = std::thread([this]() { this->cfTransferLoop(); });
                 }
                 this->m_log.debug("Releasing CF transfer semaphore");
                 this->m_cfTransferSemaphore.release();
@@ -126,10 +129,10 @@ namespace mab
         }
     }
 
-    void Candle::cfTransferLoop(std::stop_token stopToken) noexcept
+    void Candle::cfTransferLoop() noexcept
     {
         m_cfTransferAlive.store(true);
-        while (!stopToken.stop_requested())
+        while (!m_cfTransferStop.load())
         {
             m_log.debug("CF transfer thread waiting for semaphore...");
             auto result = m_cfTransferSemaphore.try_acquire_for(DEFAULT_CONFIGURATION_TIMEOUT);
@@ -137,7 +140,7 @@ namespace mab
             {
                 while (m_cfAdapter.getCount() > 0)
                 {
-                    if (stopToken.stop_requested())
+                    if (m_cfTransferStop.load())
                         break;
                     std::vector<u8> packedFrame;
                     u64             frameIdx;
