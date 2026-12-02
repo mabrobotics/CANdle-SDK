@@ -60,6 +60,8 @@ namespace mab
         {"output encoder",  "output encoder dir",              0x021,  0x2002,  0x02,   CFG_NORMAL,    "1.0"},
         {"output encoder",  "output encoder mode",             0x025,  0x2002,  0x03,   CFG_NORMAL,    "NONE"},
         {"output encoder",  "output encoder calibration mode", 0x026,  0x2002,  0x04,   CFG_NORMAL,    "FULL"},
+        {"output encoder",  "dual encoder main teeth",         0x028,  0,       0x00,   CFG_SKIP_ZERO, "0"},
+        {"output encoder",  "dual encoder aux teeth",          0x029,  0,       0x00,   CFG_SKIP_ZERO, "0"},
         {"main encoder",    "main encoder",                    0x02A,  0x2001,  0x01,   CFG_NORMAL,    "ONBOARD"},
         {"main encoder",    "dir",                             0x02B,  0x2001,  0x02,   CFG_SKIP_ZERO, "0.0"},
         {"position PID",    "kp",                              0x030,  0x2010,  0x01,   CFG_NORMAL,    "0.0"},
