@@ -37,6 +37,8 @@
     MD_REG(auxEncoderMode, u8, 0x025, RW)            \
     MD_REG(auxEncoderCalibrationMode, u8, 0x026, RW) \
     MD_REG(dualEncoderAbsPosition, f32, 0x0027, RO)  \
+    MD_REG(dualEncoderTeethMain, u16, 0x0028, RW)    \
+    MD_REG(dualEncoderTeethAux, u16, 0x0029, RW)     \
                                                      \
     MD_REG(mainEncoder, u8, 0x002A, RW)              \
     MD_REG(mainEncoderDir, float, 0x002B, RW)        \

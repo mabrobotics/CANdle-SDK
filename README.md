@@ -146,6 +146,30 @@ Building requires w64devkit, which can be downloaded and configured automaticall
 
 You'll also need the WinUSB driver for CANdle — see the driver setup steps in [Install candletool & mdgui](#install-candletool--mdgui) above.
 
+#### macOS
+
+On a fresh Mac (Apple Silicon or Intel), install the Xcode Command Line Tools (provides `clang`, `git` and `make`):
+
+```bash
+xcode-select --install
+```
+
+Install [Homebrew](https://brew.sh) if you don't have it yet:
+
+```bash
+/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+```
+
+On Apple Silicon, follow the "Next steps" printed by the installer to add `brew` to your `PATH` (or run `eval "$(/opt/homebrew/bin/brew shellenv)"` in the current shell).
+
+Then install CMake and libusb:
+
+```bash
+brew install cmake libusb
+```
+
+GLFW (needed by mdgui) is downloaded automatically during the CMake configure step if it isn't already installed, so an internet connection is required on the first build.
+
 ### Build
 
 #### Linux
@@ -190,7 +214,17 @@ Or cross-compile from Linux using Docker:
 ./launch/runDockerForWindows.sh
 ```
 
-Both produce a `build/` directory containing the `candlelib` library and, by default, the `candletool`, `mdgui`, and example binaries.
+#### macOS
+
+```bash
+mkdir build && cd build
+cmake ..
+make -j$(sysctl -n hw.ncpu)
+```
+
+No udev rules or driver setup is needed on macOS — CANdle is accessed directly through libusb.
+
+All of the above produce a `build/` directory containing the `candlelib` library and, by default, the `candletool`, `mdgui`, and example binaries.
 
 ### C++ examples
 
@@ -223,10 +257,10 @@ Dependencies are listed inside `pyproject.toml`. To build a wheel for the curren
 To build wheels for multiple libc/Python version combinations at once, use:
 
 ```bash
-./launch/pythonBuildWheel.sh
+pipx run cibuildwheel --platform linux
 ```
 
-Then install the wheel matching your platform, e.g. `python -m pip install ./dist/candlesdk-1.5.0-cp310-cp310-linux_x86_64.whl` for CPython 3.10, glibc, x86-64.
+Then install the wheel matching your platform, e.g. `python -m pip install ./dist/candlesdk-1.5.2-cp312-cp312-linux_x86_64.whl` for CPython 3.12, glibc, x86-64.
 
 ---
 

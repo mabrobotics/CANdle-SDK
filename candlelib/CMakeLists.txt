@@ -37,14 +37,13 @@ message(
     "\nCANDLE_BUILD_SHARED: ${CANDLE_BUILD_SHARED}\nCANDLE_BUILD_STATIC: ${CANDLE_BUILD_STATIC}"
 )
 
-if(UNIX)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     set(UNIX_ONLY_SOURCES src/communication_interface/SPI.cpp)
 endif()
 
 target_sources(
   candle
   PRIVATE src/crc.cpp
-          src/can_bootloader/can_bootloader.cpp
           src/communication_device/candle.cpp
           src/communication_device/candle_frame_adapter.cpp
           src/communication_device/candle_bootloader.cpp
@@ -69,7 +68,6 @@ target_include_directories(
   PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include
          ${CMAKE_CURRENT_SOURCE_DIR}/src/MD
          ${CMAKE_CURRENT_SOURCE_DIR}/src/pds
-         ${CMAKE_CURRENT_SOURCE_DIR}/src/can_bootloader
          ${CMAKE_CURRENT_SOURCE_DIR}/src/communication_device
          ${CMAKE_CURRENT_SOURCE_DIR}/src/communication_interface
          ${CMAKE_CURRENT_SOURCE_DIR}/../commons/logger
@@ -136,7 +134,7 @@ if(MAKE_TESTS)
                                                  src/communication_interface/)
     target_link_libraries(usb_v2_test PRIVATE logger shared_data candle)
 
-    if(UNIX)
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         add_unit_test_executable(spi_v2_test
                              src/communication_interface/SPI_test.cpp)
         target_sources(spi_v2_test PRIVATE src/communication_interface/SPI.cpp)

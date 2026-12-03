@@ -6,7 +6,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 set(CANDLESDK_VERSION_1 1)
 set(CANDLESDK_VERSION_2 5)
-set(CANDLESDK_VERSION_3 2)
+set(CANDLESDK_VERSION_3 3)
 set(CANDLESDK_VERSION
     ${CANDLESDK_VERSION_1}.${CANDLESDK_VERSION_2}.${CANDLESDK_VERSION_3})
 check_pyproject_version(${CANDLESDK_VERSION})
@@ -51,7 +51,7 @@ if(NOT SUPPRESS_WARN)
   if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     add_compile_options(-Wfatal-errors -Wall -Wextra -Wpedantic
                         -Wno-unused-parameter -Wno-missing-field-initializers)
-    if(NOT WIN32)
+    if(NOT WIN32 AND NOT APPLE)
       add_compile_options(-Werror)
     endif()
   

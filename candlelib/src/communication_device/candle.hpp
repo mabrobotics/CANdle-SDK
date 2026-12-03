@@ -135,16 +135,20 @@ namespace mab
         const bool   m_dontUseFDCANFrames = false;
         const size_t m_maxCANFrameSize    = 64;
 
+        // Held for a whole request + response, so blocking calls and the CF transfer thread
+        // cannot interleave on the bus and read each other's responses
+        mutable std::mutex                         m_busMux;
         mutable std::mutex                         m_cfSyncMux;
         std::shared_ptr<std::function<void(void)>> m_cfsync;
         CANdleFrameAdapter                         m_cfAdapter;
-        std::jthread                               m_cfTransferThread;
+        std::thread                                m_cfTransferThread;
         // Released once per accumulated frame, the transfer thread sends all queued frames per
         // acquire, so the count can exceed the frame buffer size - it must not be capped
         std::counting_semaphore<>                  m_cfTransferSemaphore{0};
         std::atomic_bool                           m_cfTransferAlive{false};
+        std::atomic_bool                           m_cfTransferStop{false};
 
-        void cfTransferLoop(std::stop_token stopToken) noexcept;
+        void cfTransferLoop() noexcept;
 
         candleTypes::Error_t busTransfer(std::vector<u8>* data,
                                          size_t           responseLength = 0,

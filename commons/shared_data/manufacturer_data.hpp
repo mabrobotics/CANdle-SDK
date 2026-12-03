@@ -47,10 +47,10 @@ namespace mab
             return mab::deviceType_E::MD200;
         if (strcmp(cstr, "md80hvhs") == 0)
             return mab::deviceType_E::MD80HV_HS;
+        if (strcmp(cstr, "md80ecat") == 0)
+            return mab::deviceType_E::MD80ECAT;
         if (strcmp(cstr, "candle") == 0)
-            if (strcmp(cstr, "md80ecat") == 0)
-                return mab::deviceType_E::MD80ECAT;
-        return mab::deviceType_E::CANDLE;
+            return mab::deviceType_E::CANDLE;
         if (strcmp(cstr, "candlehat") == 0)
             return mab::deviceType_E::CANDLE_HAT;
         if (strcmp(cstr, "pds") == 0)
