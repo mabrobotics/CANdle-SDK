@@ -508,28 +508,10 @@ namespace mab
                        regs);
 
             // Check has already been performed in the variadic template version if coming from
-            // there Double-check here for direct tuple calls
-            bool        hasReadOnlyRegister = false;
-            std::string readOnlyRegNames;
-            std::apply(
-                [&](auto&&... reg)
-                {
-                    ((hasReadOnlyRegister |=
-                      (reg.m_accessLevel == RegisterAccessLevel_E::RO)
-                          ? (readOnlyRegNames.append(readOnlyRegNames.empty() ? "" : ", ")
-                                 .append(std::string(reg.m_name)),
-                             true)
-                          : false),
-                     ...);
-                },
-                regs);
-
-            if (hasReadOnlyRegister)
-            {
-                std::string errMsg = "Attempt to write to read-only registers: " + readOnlyRegNames;
-                m_log.error(errMsg.c_str());
-                return Error_t::REQUEST_INVALID;
-            }
+            // there. Double-check here for direct tuple calls
+            Error_t accessError = checkWriteAccess(regs);
+            if (accessError != Error_t::OK)
+                return accessError;
 
             std::vector<u8> frame;
             frame.push_back((u8)MdFrameId_E::WRITE_REGISTER);
@@ -560,6 +542,87 @@ namespace mab
                 m_log.error("Error in the register write response!");
                 return Error_t::TRANSFER_FAILED;
             }
+        }
+
+        /// @brief Write register to MD memory using the quick write frame (0x40)
+        /// @tparam T Register entry underlying type (should be deducible)
+        /// @param reg Register entry reference to be written. Overwritten with the value echoed
+        /// back by the MD.
+        /// @return Error on failure
+        template <class T>
+        inline Error_t writeRegisterQuick(MDRegisterEntry_S<T>& reg)
+        {
+            auto regTuple = std::tuple<MDRegisterEntry_S<T>&>(reg);
+            return writeRegistersQuick(regTuple);
+        }
+
+        /// @brief Write registers to MD memory using the quick write frame (0x40)
+        /// @tparam ...T Register entry underlying type (should be deducible)
+        /// @param ...regs Register references to be written. Overwritten with the values echoed
+        /// back by the MD.
+        /// @return Error on failure
+        template <class... T>
+        inline Error_t writeRegistersQuick(MDRegisterEntry_S<T>&... regs)
+        {
+            auto tuple = std::tuple<MDRegisterEntry_S<T>&...>(regs...);
+            return writeRegistersQuick(tuple);
+        }
+
+        /// @brief Write registers to MD memory using the quick write frame (0x40)
+        /// @details Unlike MdFrameId_E::WRITE_REGISTER (0x42), the MD answers 0x40 with
+        /// MdFrameId_E::RESPONSE_LEGACY (0xA0) followed by the written registers echoed back
+        /// ([0xA0, 0x00, LSB addr, MSB addr, payload...]). There is no 0xA1 error frame for this
+        /// request, so register access problems can only be detected from the echo.
+        /// @tparam ...T Register entry underlying type (should be deducible)
+        /// @param regs Tuple of register references to be written. Overwritten with the values
+        /// echoed back by the MD.
+        /// @return Error on failure
+        template <class... T>
+        inline Error_t writeRegistersQuick(std::tuple<MDRegisterEntry_S<T>&...>& regs)
+        {
+            m_log.debug("Writing registers (quick frame)...");
+            // Print registers names
+            std::apply([&](auto&&... reg)
+                       { ((m_log.debug("Register %s", reg.m_name.data())), ...); },
+                       regs);
+
+            Error_t accessError = checkWriteAccess(regs);
+            if (accessError != Error_t::OK)
+                return accessError;
+
+            std::vector<u8> frame;
+            frame.push_back((u8)MdFrameId_E::WRITE_REGISTER_LEGACY);
+            frame.push_back((u8)0x0);
+            std::vector<u8> payload = serializeMDRegisters(regs);
+            frame.reserve(frame.size() + payload.size());
+            for (auto byte : payload)
+                frame.push_back(byte);
+
+            auto writeRegResult = transferCanFrame(frame, frame.size());
+            if (writeRegResult.second != candleTypes::Error_t::OK ||
+                writeRegResult.first.size() < 2)
+            {
+                m_log.error("Error while writing registers!");
+                return Error_t::TRANSFER_FAILED;
+            }
+
+            MdFrameId_E frameId = (MdFrameId_E)writeRegResult.first.at(0);
+            if (frameId != MdFrameId_E::RESPONSE_LEGACY)
+            {
+                m_log.error("Unexpected response frame id 0x%02X for quick register write!",
+                            (u8)frameId);
+                return Error_t::TRANSFER_FAILED;
+            }
+
+            // delete response header, the rest is the echo of the written registers
+            writeRegResult.first.erase(writeRegResult.first.begin(),
+                                       writeRegResult.first.begin() + 2);
+            if (deserializeMDRegisters(writeRegResult.first, regs))
+            {
+                m_log.error("Error while parsing quick register write response!");
+                return Error_t::TRANSFER_FAILED;
+            }
+            return Error_t::OK;
         }
 
         /// @brief Write registers to MD memory asynchronously (up to 64 bytes per request)
@@ -650,6 +713,32 @@ namespace mab
             }
             m_log.error("Candle device empty!");
             return nullptr;
+        }
+
+        /// @brief Verify that none of the registers is read-only
+        /// @return Error_t::REQUEST_INVALID if any register is read-only
+        template <class... T>
+        inline Error_t checkWriteAccess(std::tuple<MDRegisterEntry_S<T>&...>& regs) const
+        {
+            std::string readOnlyRegNames;
+            std::apply(
+                [&](auto&&... reg)
+                {
+                    ((reg.m_accessLevel == RegisterAccessLevel_E::RO
+                          ? (void)readOnlyRegNames.append(readOnlyRegNames.empty() ? "" : ", ")
+                                .append(std::string(reg.m_name))
+                          : (void)0),
+                     ...);
+                },
+                regs);
+
+            if (!readOnlyRegNames.empty())
+            {
+                m_log.error("Attempt to write to read-only registers: %s",
+                            readOnlyRegNames.c_str());
+                return Error_t::REQUEST_INVALID;
+            }
+            return Error_t::OK;
         }
 
         template <class... T>
