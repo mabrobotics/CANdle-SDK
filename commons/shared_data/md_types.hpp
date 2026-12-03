@@ -173,6 +173,46 @@ namespace mab
         ACCESS       = -5,
     };
 
+    /// @brief Default response, sent by the MD after a successful quick (0x40) register write
+    /// @details Fixed 24 byte layout, independent of the registers that were written:
+    /// [0] frame id (MdFrameId_E::RESPONSE_QUICK), [1-2] quick status, [3] motor temperature,
+    /// [4-7] main encoder position, [8-11] main encoder velocity, [12-15] motor torque,
+    /// [16-19] output encoder position, [20-23] output encoder velocity.
+    /// When the write fails the MD does not respond at all.
+    struct MdQuickResponse_S
+    {
+        u16 quickStatus            = 0;     // raw quick status bit field
+        u8  motorTemperature       = 0;     // *C
+        f32 mainEncoderPosition    = 0.0f;  // rad
+        f32 mainEncoderVelocity    = 0.0f;  // rad/s
+        f32 motorTorque            = 0.0f;  // Nm
+        f32 outputEncoderPosition  = 0.0f;  // rad
+        f32 outputEncoderVelocity  = 0.0f;  // rad/s
+    };
+
+    constexpr size_t MD_QUICK_RESPONSE_SIZE = 24;
+
+    /// @brief Deserialize the default response of the MD
+    /// @param frame Full response frame, starting with the frame id byte
+    /// @param response Deserialized response, untouched on failure
+    /// @return false when the frame is too short to hold the response
+    inline bool deserializeMdQuickResponse(const std::vector<u8>& frame,
+                                           MdQuickResponse_S&     response)
+    {
+        if (frame.size() < MD_QUICK_RESPONSE_SIZE)
+            return false;
+
+        const u8* data = frame.data();
+        std::memcpy(&response.quickStatus, data + 1, sizeof(response.quickStatus));
+        response.motorTemperature = data[3];
+        std::memcpy(&response.mainEncoderPosition, data + 4, sizeof(f32));
+        std::memcpy(&response.mainEncoderVelocity, data + 8, sizeof(f32));
+        std::memcpy(&response.motorTorque, data + 12, sizeof(f32));
+        std::memcpy(&response.outputEncoderPosition, data + 16, sizeof(f32));
+        std::memcpy(&response.outputEncoderVelocity, data + 20, sizeof(f32));
+        return true;
+    }
+
     enum class RegisterAccessLevel_E : u8
     {
         RO = 0,

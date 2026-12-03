@@ -546,11 +546,10 @@ namespace mab
 
         /// @brief Write register to MD memory using the quick write frame (0x40)
         /// @tparam T Register entry underlying type (should be deducible)
-        /// @param reg Register entry reference to be written. Overwritten with the value echoed
-        /// back by the MD.
-        /// @return Error on failure
+        /// @param reg Register entry reference to be written
+        /// @return Default response of the MD and error on failure
         template <class T>
-        inline Error_t writeRegisterQuick(MDRegisterEntry_S<T>& reg)
+        inline std::pair<MdQuickResponse_S, Error_t> writeRegisterQuick(MDRegisterEntry_S<T>& reg)
         {
             auto regTuple = std::tuple<MDRegisterEntry_S<T>&>(reg);
             return writeRegistersQuick(regTuple);
@@ -558,27 +557,32 @@ namespace mab
 
         /// @brief Write registers to MD memory using the quick write frame (0x40)
         /// @tparam ...T Register entry underlying type (should be deducible)
-        /// @param ...regs Register references to be written. Overwritten with the values echoed
-        /// back by the MD.
-        /// @return Error on failure
+        /// @param ...regs Register references to be written
+        /// @return Default response of the MD and error on failure
         template <class... T>
-        inline Error_t writeRegistersQuick(MDRegisterEntry_S<T>&... regs)
+        inline std::pair<MdQuickResponse_S, Error_t> writeRegistersQuick(
+            MDRegisterEntry_S<T>&... regs)
         {
             auto tuple = std::tuple<MDRegisterEntry_S<T>&...>(regs...);
             return writeRegistersQuick(tuple);
         }
 
         /// @brief Write registers to MD memory using the quick write frame (0x40)
-        /// @details Unlike MdFrameId_E::WRITE_REGISTER (0x42), the MD answers 0x40 with
-        /// MdFrameId_E::RESPONSE_LEGACY (0xA0) followed by the written registers echoed back
-        /// ([0xA0, 0x00, LSB addr, MSB addr, payload...]). There is no 0xA1 error frame for this
-        /// request, so register access problems can only be detected from the echo.
+        /// @details Unlike MdFrameId_E::WRITE_REGISTER (0x42), the MD answers 0x40 with its
+        /// default response - a fixed 24 byte frame carrying position, velocity, torque, quick
+        /// status and motor temperature (see MdQuickResponse_S), regardless of which registers
+        /// were written. A failed write is not answered at all, so there is no 0xA1 error frame
+        /// and no per register access error code for this request. The registers passed in are
+        /// only sent, they are never overwritten by the response. The response is mirrored into
+        /// m_mdRegisters (position, velocity, torque, quick status, motor temperature and the
+        /// output encoder registers), so the register buffer holds the state of the drive without
+        /// an extra read.
         /// @tparam ...T Register entry underlying type (should be deducible)
-        /// @param regs Tuple of register references to be written. Overwritten with the values
-        /// echoed back by the MD.
-        /// @return Error on failure
+        /// @param regs Tuple of register references to be written
+        /// @return Default response of the MD and error on failure
         template <class... T>
-        inline Error_t writeRegistersQuick(std::tuple<MDRegisterEntry_S<T>&...>& regs)
+        inline std::pair<MdQuickResponse_S, Error_t> writeRegistersQuick(
+            std::tuple<MDRegisterEntry_S<T>&...>& regs)
         {
             m_log.debug("Writing registers (quick frame)...");
             // Print registers names
@@ -586,9 +590,11 @@ namespace mab
                        { ((m_log.debug("Register %s", reg.m_name.data())), ...); },
                        regs);
 
+            MdQuickResponse_S response;
+
             Error_t accessError = checkWriteAccess(regs);
             if (accessError != Error_t::OK)
-                return accessError;
+                return {response, accessError};
 
             std::vector<u8> frame;
             frame.push_back((u8)MdFrameId_E::WRITE_REGISTER_LEGACY);
@@ -598,12 +604,13 @@ namespace mab
             for (auto byte : payload)
                 frame.push_back(byte);
 
-            auto writeRegResult = transferCanFrame(frame, frame.size());
+            auto writeRegResult = transferCanFrame(frame, MD_QUICK_RESPONSE_SIZE);
             if (writeRegResult.second != candleTypes::Error_t::OK ||
-                writeRegResult.first.size() < 2)
+                writeRegResult.first.empty())
             {
+                // the MD stays silent when the write did not succeed
                 m_log.error("Error while writing registers!");
-                return Error_t::TRANSFER_FAILED;
+                return {response, Error_t::TRANSFER_FAILED};
             }
 
             MdFrameId_E frameId = (MdFrameId_E)writeRegResult.first.at(0);
@@ -611,18 +618,29 @@ namespace mab
             {
                 m_log.error("Unexpected response frame id 0x%02X for quick register write!",
                             (u8)frameId);
-                return Error_t::TRANSFER_FAILED;
+                return {response, Error_t::TRANSFER_FAILED};
             }
 
-            // delete response header, the rest is the echo of the written registers
-            writeRegResult.first.erase(writeRegResult.first.begin(),
-                                       writeRegResult.first.begin() + 2);
-            if (deserializeMDRegisters(writeRegResult.first, regs))
+            if (!deserializeMdQuickResponse(writeRegResult.first, response))
             {
-                m_log.error("Error while parsing quick register write response!");
-                return Error_t::TRANSFER_FAILED;
+                m_log.error("Quick register write response too short!");
+                return {response, Error_t::TRANSFER_FAILED};
             }
-            return Error_t::OK;
+
+            // mirror the response into the register buffer, so it holds the freshest state of the
+            // drive without a separate read (aliased register names are kept in sync)
+            m_mdRegisters.quickStatus          = response.quickStatus;
+            m_mdRegisters.motorTemperature     = (f32)response.motorTemperature;
+            m_mdRegisters.position             = response.mainEncoderPosition;
+            m_mdRegisters.mainEncoderPosition  = response.mainEncoderPosition;
+            m_mdRegisters.velocity             = response.mainEncoderVelocity;
+            m_mdRegisters.mainEncoderVelocity  = response.mainEncoderVelocity;
+            m_mdRegisters.torque               = response.motorTorque;
+            m_mdRegisters.motorTorque          = response.motorTorque;
+            m_mdRegisters.auxEncoderPosition   = response.outputEncoderPosition;
+            m_mdRegisters.auxEncoderVelocity   = response.outputEncoderVelocity;
+
+            return {response, Error_t::OK};
         }
 
         /// @brief Write registers to MD memory asynchronously (up to 64 bytes per request)
