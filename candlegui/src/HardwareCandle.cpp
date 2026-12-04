@@ -14,6 +14,7 @@ void HardwareCandle::testMD(mab::MD& md)
             md.setTargetVelocity(m_data->targetVelocity);
             break;
         case mab::MdMode_E::POSITION_PID:
+        case mab::MdMode_E::POSITION_PID_DIRECT:
             md.setTargetPosition(m_data->targetPosition);
             break;
         case mab::MdMode_E::IMPEDANCE:
@@ -475,6 +476,14 @@ void HardwareCandle::candleLoop(std::atomic<bool>& isRunning)
                                                m_data->integralMax_pos);
                         md.save();
                         break;
+                    case mab::MdMode_E::POSITION_PID_DIRECT:
+                        updatePosParameters();
+                        md.setPositionPIDparam(m_data->Kp_pos,
+                                               m_data->Ki_pos,
+                                               m_data->Kd_pos,
+                                               m_data->integralMax_pos);
+                        md.save();
+                        break;
                     case mab::MdMode_E::IMPEDANCE:
                         updateImpParameters();
                         md.setImpedanceParams(m_data->Kp_imp, m_data->Kd_imp);
@@ -573,6 +582,17 @@ void HardwareCandle::candleLoop(std::atomic<bool>& isRunning)
                                                m_data->Ki_vel,
                                                m_data->Kd_vel,
                                                m_data->integralMax_vel);
+                        updatePosParameters();
+                        md.setPositionPIDparam(m_data->Kp_pos,
+                                               m_data->Ki_pos,
+                                               m_data->Kd_pos,
+                                               m_data->integralMax_pos);
+                        break;
+                    case mab::MdMode_E::POSITION_PID_DIRECT:
+                        m_data->targetPosition = m_data->targetPositionSlider;
+                        m_data->targetVelocity = 0.0f;
+                        m_data->velocityWindow = 0.01;
+                        m_data->positionWindow = m_data->positionWindowSlider;
                         updatePosParameters();
                         md.setPositionPIDparam(m_data->Kp_pos,
                                                m_data->Ki_pos,

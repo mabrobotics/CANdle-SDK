@@ -218,6 +218,9 @@ namespace mab
             case mab::MdMode_E::POSITION_PID:
                 modeDisplay = "POSITION PID";
                 break;
+            case mab::MdMode_E::POSITION_PID_DIRECT:
+                modeDisplay = "POSITION PID DIRECT";
+                break;
             case mab::MdMode_E::POSITION_PROFILE:
                 modeDisplay = "POSITION PROFILE";
                 break;

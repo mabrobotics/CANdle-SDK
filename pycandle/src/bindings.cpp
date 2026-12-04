@@ -531,6 +531,7 @@ PYBIND11_MODULE(pyCandle, m)
     py::enum_<mab::MdMode_E>(m, "MotionMode_t")
         .value("IDLE", mab::MdMode_E::IDLE)
         .value("POSITION_PID", mab::MdMode_E::POSITION_PID)
+        .value("POSITION_PID_DIRECT", mab::MdMode_E::POSITION_PID_DIRECT)
         .value("VELOCITY_PID", mab::MdMode_E::VELOCITY_PID)
         .value("RAW_TORQUE", mab::MdMode_E::RAW_TORQUE)
         .value("IMPEDANCE", mab::MdMode_E::IMPEDANCE)
@@ -688,8 +689,7 @@ PYBIND11_MODULE(pyCandle, m)
           "Decode MD status register value (eg. \"motionStatus\") into a list of set flags as "
           "(name, isError) tuples.");
     m.def("discoverMDs",
-          py::overload_cast<mab::Candle*, mab::canId_t, mab::canId_t, u32>(
-              &mab::MD::discoverMDs),
+          py::overload_cast<mab::Candle*, mab::canId_t, mab::canId_t, u32>(&mab::MD::discoverMDs),
           py::arg("candle"),
           py::arg("minValueRange"),
           py::arg("maxValueRange"),
