@@ -37,8 +37,8 @@ class HardwareCandle
 
     std::chrono::steady_clock::time_point waitEndTime;
 
-    void updateScript();
     void stopScript();
+    void updateScript();
     void startTask(Task_S& task);
     bool isTaskDone(Task_S& task);
     int  nextTask(int index);
@@ -62,6 +62,9 @@ class HardwareCandle
     int   timeoutCounter = 0;
     long  md_timeout     = 4000;
     float beginStepTime  = 0.025f;
+
+    bool                                  waitForStop = false;
+    std::chrono::steady_clock::time_point nextStopCheck{};
 
     // Logic
     bool mdListChanged = true;

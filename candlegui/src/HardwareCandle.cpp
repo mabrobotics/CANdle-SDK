@@ -384,9 +384,41 @@ const char* HardwareCandle::errorToString(mab::candleTypes::Error_t error)
     }
 }
 
+void HardwareCandle::stopScript()
+{
+    scriptRunning   = false;
+    taskStarted     = false;
+    waitForStop     = true;
+    tempTaskCounter = 0;
+
+    if (!addedMds.empty())
+    {
+        for (mab::MD* md : addedMds)
+        {
+            md->disable();
+        }
+    }
+}
+
 void HardwareCandle::updateScript()
 {
     Task_S& task = localTasks[tempTaskCounter];
+
+    if (waitForStop)
+    {
+        std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
+        if (now < nextStopCheck)
+            return;
+        nextStopCheck = now + std::chrono::milliseconds(10);
+
+        for (mab::MD* md : addedMds)
+        {
+            md->readRegisters(md->m_mdRegisters.velocity);
+            if (std::abs(float(md->m_mdRegisters.velocity.value)) > 0.1f)
+                return;
+        }
+        waitForStop = false;
+    }
 
     if (!taskStarted)
     {
@@ -406,23 +438,6 @@ void HardwareCandle::updateScript()
     }
 }
 
-void HardwareCandle::stopScript()
-{
-    scriptRunning   = false;
-    taskStarted     = false;
-    tempTaskCounter = 0;
-
-    if (!addedMds.empty())
-    {
-        for (mab::MD* md : addedMds)
-        {
-            md->disable();
-        }
-    }
-
-    addedMds.clear();
-}
-
 void HardwareCandle::startTask(Task_S& task)
 {
     switch (task.type)
@@ -439,17 +454,23 @@ void HardwareCandle::startTask(Task_S& task)
             moveToPositionStartTime = std::chrono::steady_clock::now();
             for (mab::MD* md : addedMds)
             {
-                md->setPositionWindow(task.setWindowPosition);
+                if (!task.oneUseParamSet)
+                    md->setPositionWindow(task.setWindowPosition);
                 md->setTargetPosition(task.movePosition);
             }
+            task.oneUseParamSet = true;
             break;
         case CodeBlockType_E::MOVE_VELOCITY:
+        {
             for (mab::MD* md : addedMds)
             {
-                md->setVelocityWindow(task.setWindowVelocity);
+                if (!task.oneUseParamSet)
+                    md->setVelocityWindow(task.setWindowVelocity);
                 md->setTargetVelocity(task.moveVelocity);
             }
+            task.oneUseParamSet = true;
             break;
+        }
         case CodeBlockType_E::MOVE_TORQUE:
             for (mab::MD* md : addedMds)
             {
@@ -473,7 +494,6 @@ void HardwareCandle::startTask(Task_S& task)
                     continue;
 
                 md->init();
-                md->enable();
                 md->zero();
 
                 addedMds.push_back(md);
@@ -484,6 +504,7 @@ void HardwareCandle::startTask(Task_S& task)
             {
                 addedMode = task.setMode;
                 md->setMotionMode(task.setMode);
+                md->enable();
             }
             break;
         case CodeBlockType_E::SET_GAINS:
@@ -516,16 +537,13 @@ bool HardwareCandle::isTaskDone(Task_S& task)
             return std::chrono::steady_clock::now() >= waitEndTime;
         case CodeBlockType_E::MOVE_TO_POSITION:
         {
-            auto now = std::chrono::steady_clock::now();
+            std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
             if (now < nextMoveToPositionStatusCheck)
                 return false;
             nextMoveToPositionStatusCheck = now + std::chrono::milliseconds(10);
 
             if (now - moveToPositionStartTime > std::chrono::seconds(10))
-            {
-                tempTaskCounter = nextTask(tempTaskCounter);
-                return false;
-            }
+                return true;
 
             for (mab::MD* md : addedMds)
             {
@@ -579,9 +597,8 @@ int HardwareCandle::nextTask(int index)
             else
             {
                 for (mab::MD* md : addedMds)
-                {
                     md->disable();
-                }
+                waitForStop = true;
             }
         }
     }
@@ -607,11 +624,11 @@ void HardwareCandle::candleLoop(std::atomic<bool>& isRunning)
 
     static std::chrono::time_point<std::chrono::steady_clock> testStartTime =
         std::chrono::steady_clock::now();
-    static bool hardwareLastTestStarted = false;
-    bool        wasRecording            = false;
-    bool        wasTestStarted          = false;
-    bool        recordingStartedByTest  = false;
-    auto        recordStartTime         = std::chrono::steady_clock::now();
+    static bool                           hardwareLastTestStarted = false;
+    bool                                  wasRecording            = false;
+    bool                                  wasTestStarted          = false;
+    bool                                  recordingStartedByTest  = false;
+    std::chrono::steady_clock::time_point recordStartTime = std::chrono::steady_clock::now();
 
     while (isRunning)
     {

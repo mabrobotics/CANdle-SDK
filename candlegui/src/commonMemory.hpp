@@ -7,6 +7,7 @@
 #include <memory>
 #include <mutex>
 #include <atomic>
+#include <string>
 #include <vector>
 #include <cmath>
 
@@ -108,6 +109,8 @@ struct Task_S
     std::vector<mab::canId_t> mdIds;
     mab::canId_t              id;
 
+    std::vector<std::string> groupNames;
+
     // Wait time
     float waitTime;  // used also for repeat for n seconds
 
@@ -126,6 +129,8 @@ struct Task_S
     float setWindowVelocity;
 
     // Repeat
+    bool oneUseParamSet = false;
+
     int repeatNumber = 1;
     int jumpTo       = -1;
     int loopsLeft    = 0;
