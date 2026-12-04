@@ -445,6 +445,12 @@ void TestScript::drawStartInstructionButton()
         {
             m_data->scriptTasks[i]      = script[i].task;
             m_data->scriptTasks[i].type = script[i].type;
+
+            if (script[i].type == CodeBlockType_E::ADD_MDS)
+            {
+                m_data->scriptTasks[i].mdIds = getFullMDsList(script[i].task);
+                m_data->scriptTasks[i].groupNames.clear();
+            }
         }
 
         for (int i = 0; i < numberOfTasks; i++)
@@ -629,31 +635,38 @@ void TestScript::drawAddMDsFunction(CodeBlock_S& block)
     ImGui::AlignTextToFramePadding();
     ImGui::Text("Use MDs");
 
+    block.task.groupNames.resize(block.task.mdIds.size());
+
     int removeAt = -1;
 
-    for (int id = 0; id < (int)block.task.mdIds.size(); id++)
+    for (int i = 0; i < (int)block.task.mdIds.size(); i++)
     {
-        ImGui::PushID(id);
+        ImGui::PushID(i);
 
         ImGui::SameLine();
-        drawMDSelectCombo(block.task.mdIds[id], block.task.mdIds);
+        drawMDSelectCombo(
+            block.task.mdIds[i], block.task.groupNames[i], block.task.mdIds, block.task.groupNames);
 
         ImGui::SameLine();
         GuiStyle::buttonCloseStyle();
         if (ImGui::Button("x"))
-            removeAt = id;
+            removeAt = i;
         GuiStyle::endButtonStyle();
 
         ImGui::PopID();
     }
 
     if (removeAt >= 0)
+    {
         block.task.mdIds.erase(block.task.mdIds.begin() + removeAt);
+        block.task.groupNames.erase(block.task.groupNames.begin() + removeAt);
+    }
 
     ImGui::SameLine();
     GuiStyle::buttonStyle();
     if (ImGui::Button("+ add"))
     {
+        std::lock_guard<std::mutex> lock(m_data->mtx);
         for (const MDStatus_S& md : m_data->mdStatus)
         {
             if (std::find(block.task.mdIds.begin(), block.task.mdIds.end(), md.id) ==
@@ -901,25 +914,85 @@ void TestScript::drawRepeatShape(ImDrawList* dl,
         dl->AddRect(top0, top1, IM_COL32(255, 255, 255, 255), 4.0f, 0, 2.0f);
 }
 
-void TestScript::drawMDSelectCombo(mab::canId_t& id, const std::vector<mab::canId_t>& usedIds)
+void TestScript::drawMDSelectCombo(mab::canId_t&                    id,
+                                   std::string&                     group,
+                                   const std::vector<mab::canId_t>& usedIds,
+                                   const std::vector<std::string>&  usedGroups)
 {
+    const std::string display = group.empty() ? std::to_string(id) : group;
+
+    ImGuiComboFlags flags = group.empty() ? 0 : ImGuiComboFlags_WidthFitPreview;
+    if (group.empty())
+        ImGui::SetNextItemWidth(70);
+
     GuiStyle::comboStyle(nullptr, blockComboPadding_y);
-    ImGui::SetNextItemWidth(70);
-    if (ImGui::BeginCombo("##Select MD or Group", std::to_string(id).c_str()))
+    if (ImGui::BeginCombo("##Select MD or Group", display.c_str(), flags))
     {
-        for (MDStatus_S md : m_data->mdStatus)  // TODO risky
+        std::lock_guard<std::mutex> lock(m_data->mtx);
+
+        for (MDStatus_S md : m_data->mdStatus)
         {
-            bool idUsed =
+            bool mdUsed =
                 md.id != id && std::find(usedIds.begin(), usedIds.end(), md.id) != usedIds.end();
-            if (idUsed)
+            if (mdUsed)
                 continue;
 
-            if (ImGui::Selectable(std::to_string(md.id).c_str(), id == md.id))
+            if (ImGui::Selectable(std::to_string(md.id).c_str(), group.empty() && id == md.id))
+            {
                 id = md.id;
+                group.clear();
+            }
         }
 
-        // TODO add groups list
+        for (MDGroup_S md : m_data->MDGroups)
+        {
+            bool groupUsed =
+                md.groupName != group &&
+                std::find(usedGroups.begin(), usedGroups.end(), md.groupName) != usedGroups.end();
+
+            bool groupAvailable = !md.mdIds.empty() && !groupUsed;
+
+            if (!groupAvailable)
+                continue;
+
+            if (ImGui::Selectable(md.groupName.c_str(), group == md.groupName))
+            {
+                group = md.groupName;
+                id    = 0;
+            }
+        }
+
         ImGui::EndCombo();
     }
     GuiStyle::endComboStyle();
+}
+
+std::vector<mab::canId_t> TestScript::getFullMDsList(const Task_S& task)
+{
+    std::vector<mab::canId_t> fullList;
+
+    for (size_t i = 0; i < task.mdIds.size(); i++)
+    {
+        bool isGroup = i < task.groupNames.size() && !task.groupNames[i].empty();
+
+        if (!isGroup)
+        {
+            fullList.push_back(task.mdIds[i]);
+            continue;
+        }
+
+        for (const MDGroup_S& group : m_data->MDGroups)
+        {
+            if (group.groupName == task.groupNames[i])
+            {
+                fullList.insert(fullList.end(), group.mdIds.begin(), group.mdIds.end());
+                break;
+            }
+        }
+    }
+
+    std::sort(fullList.begin(), fullList.end());
+    fullList.erase(std::unique(fullList.begin(), fullList.end()), fullList.end());
+
+    return fullList;
 }

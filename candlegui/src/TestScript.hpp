@@ -1,4 +1,5 @@
 #pragma once
+#include <string>
 #include <vector>
 #include "GuiStyle.hpp"
 #include "candle_types.hpp"
@@ -57,8 +58,7 @@ class TestScript
     {
         CodeBlockType_E type;
 
-        Task_S    task;
-        MDGroup_S group;
+        Task_S task;
 
         mab::canId_t id;
 
@@ -147,5 +147,9 @@ class TestScript
                                 bool        isSelected,
                                 bool        isRunning);
 
-    void drawMDSelectCombo(mab::canId_t& id, const std::vector<mab::canId_t>& usedIds);
+    void                      drawMDSelectCombo(mab::canId_t&                    id,
+                                                std::string&                     group,
+                                                const std::vector<mab::canId_t>& usedIds,
+                                                const std::vector<std::string>&  usedGroups);
+    std::vector<mab::canId_t> getFullMDsList(const Task_S& task);
 };
