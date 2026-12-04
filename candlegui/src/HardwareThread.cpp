@@ -1,4 +1,4 @@
-#include "HardwareCandle.hpp"
+#include "HardwareThread.hpp"
 #include <chrono>
 #include <cstring>
 #include <iostream>
@@ -8,18 +8,18 @@
 #include "commonMemory.hpp"
 #include "mab_types.hpp"
 
-HardwareCandle::HardwareCandle(std::shared_ptr<commonMemory_S> commonMemory) : m_data(commonMemory)
+HardwareThread::HardwareThread(std::shared_ptr<commonMemory_S> commonMemory) : m_data(commonMemory)
 {
 }
 
-mab::MD::Error_t HardwareCandle::communicationCheck(mab::MD& md)
+mab::MD::Error_t HardwareThread::communicationCheck(mab::MD& md)
 {
     mab::MD::Error_t err = md.readRegisters(md.m_mdRegisters.communicationStatus);
 
     return err;
 }
 
-bool HardwareCandle::quickStatusOk(uint16_t raw)
+bool HardwareThread::quickStatusOk(uint16_t raw)
 {
     mab::MDStatus::decode(raw, statuses.quickStatus);
 
@@ -33,7 +33,7 @@ bool HardwareCandle::quickStatusOk(uint16_t raw)
     return true;
 }
 
-float HardwareCandle::readDriverTemp(mab::MD& md)
+float HardwareThread::readDriverTemp(mab::MD& md)
 {
     if (md.readRegisters(md.m_mdRegisters.mosfetTemperature) != mab::MD::Error_t::OK)
         return NAN;
@@ -41,7 +41,7 @@ float HardwareCandle::readDriverTemp(mab::MD& md)
     return float(md.m_mdRegisters.mosfetTemperature.value);
 }
 
-void HardwareCandle::copyLiveValues(mab::MD& md, MDStatus_S& status)
+void HardwareThread::copyLiveValues(mab::MD& md, MDStatus_S& status)
 {
     status.position        = float(md.m_mdRegisters.position.value);
     status.velocity        = float(md.m_mdRegisters.velocity.value);
@@ -52,7 +52,7 @@ void HardwareCandle::copyLiveValues(mab::MD& md, MDStatus_S& status)
     status.valid           = true;
 }
 
-bool HardwareCandle::readLiveValues(mab::MD& md, MDStatus_S& status)
+bool HardwareThread::readLiveValues(mab::MD& md, MDStatus_S& status)
 {
     if (md.readRegisters(md.m_mdRegisters.position,
                          md.m_mdRegisters.velocity,
@@ -66,7 +66,7 @@ bool HardwareCandle::readLiveValues(mab::MD& md, MDStatus_S& status)
     return true;
 }
 
-mab::MD* HardwareCandle::findMD(mab::canId_t id)
+mab::MD* HardwareThread::findMD(mab::canId_t id)
 {
     for (int i = 0; i < (int)mds.size(); i++)
     {
@@ -76,7 +76,7 @@ mab::MD* HardwareCandle::findMD(mab::canId_t id)
     return nullptr;
 }
 
-void HardwareCandle::testMD(mab::MD& md)
+void HardwareThread::testMD(mab::MD& md)
 {
     switch (m_data->currentMode)
     {
@@ -111,7 +111,7 @@ void HardwareCandle::testMD(mab::MD& md)
     }
 }
 
-void HardwareCandle::checkConnectionStatus(mab::MD& md, mab::canId_t chosenID)
+void HardwareThread::checkConnectionStatus(mab::MD& md, mab::canId_t chosenID)
 {
     bool selectedMD      = m_data->selectedMD;
     bool discoverOngoing = m_data->discoverOngoing;
@@ -137,7 +137,7 @@ void HardwareCandle::checkConnectionStatus(mab::MD& md, mab::canId_t chosenID)
         m_data->errorMessage = "CANdle Connected";
     }
 }
-void HardwareCandle::checkQuickStatus(mab::MD& md)
+void HardwareThread::checkQuickStatus(mab::MD& md)
 {
     mab::MD::Error_t error = md.readRegisters(md.m_mdRegisters.quickStatus,
                                               md.m_mdRegisters.mainEncoderStatus,
@@ -253,7 +253,7 @@ void HardwareCandle::checkQuickStatus(mab::MD& md)
     m_data->errorOccurred = anyError;
 }
 
-void HardwareCandle::downloadParameters(mab::MD& md)
+void HardwareThread::downloadParameters(mab::MD& md)
 {
     mab::MD::Error_t err = md.readRegisters(md.m_mdRegisters.motorImpPidKp,
                                             md.m_mdRegisters.motorImpPidKd,
@@ -323,7 +323,7 @@ void HardwareCandle::downloadParameters(mab::MD& md)
     }
 }
 
-void HardwareCandle::updateVelParameters()
+void HardwareThread::updateVelParameters()
 {
     m_data->Kp_vel          = m_data->Kp_velSlider;
     m_data->Ki_vel          = m_data->Ki_velSlider;
@@ -332,7 +332,7 @@ void HardwareCandle::updateVelParameters()
     m_data->velocityWindow  = m_data->velocityWindowSlider;
 }
 
-void HardwareCandle::updatePosParameters()
+void HardwareThread::updatePosParameters()
 {
     m_data->Kp_pos          = m_data->Kp_posSlider;
     m_data->Ki_pos          = m_data->Ki_posSlider;
@@ -341,13 +341,13 @@ void HardwareCandle::updatePosParameters()
     m_data->positionWindow  = m_data->positionWindowSlider;
 }
 
-void HardwareCandle::updateImpParameters()
+void HardwareThread::updateImpParameters()
 {
     m_data->Kp_imp = m_data->Kp_impSlider;
     m_data->Kd_imp = m_data->Kd_impSlider;
 }
 
-const char* HardwareCandle::errorToString(mab::candleTypes::Error_t error)
+const char* HardwareThread::errorToString(mab::candleTypes::Error_t error)
 {
     switch (error)
     {
@@ -384,7 +384,7 @@ const char* HardwareCandle::errorToString(mab::candleTypes::Error_t error)
     }
 }
 
-void HardwareCandle::stopScript()
+void HardwareThread::stopScript()
 {
     scriptRunning   = false;
     taskStarted     = false;
@@ -400,7 +400,7 @@ void HardwareCandle::stopScript()
     }
 }
 
-void HardwareCandle::updateScript()
+void HardwareThread::updateScript()
 {
     Task_S& task = localTasks[tempTaskCounter];
 
@@ -438,7 +438,7 @@ void HardwareCandle::updateScript()
     }
 }
 
-void HardwareCandle::startTask(Task_S& task)
+void HardwareThread::startTask(Task_S& task)
 {
     switch (task.type)
     {
@@ -529,7 +529,7 @@ void HardwareCandle::startTask(Task_S& task)
     }
 }
 
-bool HardwareCandle::isTaskDone(Task_S& task)
+bool HardwareThread::isTaskDone(Task_S& task)
 {
     switch (task.type)
     {
@@ -568,7 +568,7 @@ bool HardwareCandle::isTaskDone(Task_S& task)
     }
 }
 
-int HardwareCandle::nextTask(int index)
+int HardwareThread::nextTask(int index)
 {
     Task_S& task = localTasks[index];
 
@@ -606,7 +606,7 @@ int HardwareCandle::nextTask(int index)
     return index + 1;
 }
 
-void HardwareCandle::init()
+void HardwareThread::init()
 {
     candle = nullptr;
 
@@ -616,7 +616,7 @@ void HardwareCandle::init()
     timeoutCounter = 0;
 }
 
-void HardwareCandle::candleLoop(std::atomic<bool>& isRunning)
+void HardwareThread::candleLoop(std::atomic<bool>& isRunning)
 {
     const std::chrono::microseconds                    dt = std::chrono::microseconds(1000);
     std::chrono::time_point<std::chrono::steady_clock> nextExecTime =

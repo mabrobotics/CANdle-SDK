@@ -1,7 +1,7 @@
 #include <string>
 #define GL_SILENCE_DEPRECATION
 #include "GUI.hpp"
-#include "HardwareCandle.hpp"
+#include "HardwareThread.hpp"
 #include "Recorder.hpp"
 #include <filesystem>
 
@@ -120,9 +120,9 @@ int main(int argc, char** argv)
     GraphicInterface interface(m_common, io);
 
     // Initialization of candlehardware thread
-    HardwareCandle hardwareCandle(m_common);
+    HardwareThread hardwareCandle(m_common);
     hardwareCandle.init();
-    std::thread hardware(&HardwareCandle::candleLoop, &hardwareCandle, std::ref(isRunning));
+    std::thread hardware(&HardwareThread::candleLoop, &hardwareCandle, std::ref(isRunning));
 
     // Initialization of recorder
     Recorder    recorder(m_common);

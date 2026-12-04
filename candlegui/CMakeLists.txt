@@ -57,7 +57,7 @@ set(CANDLEGUI_SOURCES
     src/MonitorMenu.cpp
     src/TestScript.cpp
     src/BusActuatorsMenu.cpp
-    src/HardwareCandle.cpp
+    src/HardwareThread.cpp
     src/Recorder.cpp
     src/GuiStyle.cpp
     logo.rc

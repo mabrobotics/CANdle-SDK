@@ -7,10 +7,10 @@
 #include "MD.hpp"
 #include "mab_types.hpp"
 
-class HardwareCandle
+class HardwareThread
 {
   public:
-    HardwareCandle(std::shared_ptr<commonMemory_S> commonMemory);
+    HardwareThread(std::shared_ptr<commonMemory_S> commonMemory);
 
     void init();
 
