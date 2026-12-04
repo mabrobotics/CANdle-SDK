@@ -421,6 +421,9 @@ void HardwareCandle::startTask(Task_S& task)
         case CodeBlockType_E::REPEAT_N_TIMES:
             task.loopsLeft = task.repeatNumber;
             break;
+        case CodeBlockType_E::REPEAT_FOR_TIME:
+            task.forNSecondsLoopStart = std::chrono::steady_clock::now();
+            break;
         case CodeBlockType_E::REPEAT_END:
             break;
         case CodeBlockType_E::MOVE_TO_POSITION:
@@ -434,6 +437,7 @@ void HardwareCandle::startTask(Task_S& task)
         case CodeBlockType_E::MOVE_VELOCITY:
             for (mab::MD* md : addedMds)
             {
+                md->setVelocityWindow(task.setWindowVelocity);
                 md->setTargetVelocity(task.moveVelocity);
             }
             break;
@@ -543,13 +547,34 @@ int HardwareCandle::nextTask(int index)
 
     if (task.type == CodeBlockType_E::REPEAT_N_TIMES && task.loopsLeft <= 0)
         return task.jumpTo + 1;
+    if (task.type == CodeBlockType_E::REPEAT_FOR_TIME && task.waitTime <= 0.0f)
+        return task.jumpTo + 1;
 
     if (task.type == CodeBlockType_E::REPEAT_END)
     {
         Task_S& header = localTasks[task.jumpTo];
-        header.loopsLeft--;
-        if (header.loopsLeft > 0)
-            return task.jumpTo + 1;
+
+        if (header.type == CodeBlockType_E::REPEAT_N_TIMES)
+        {
+            header.loopsLeft--;
+            if (header.loopsLeft > 0)
+                return task.jumpTo + 1;
+        }
+        else if (header.type == CodeBlockType_E::REPEAT_FOR_TIME)
+        {
+            float elapsedTime = std::chrono::duration<float>(std::chrono::steady_clock::now() -
+                                                             header.forNSecondsLoopStart)
+                                    .count();
+            if (elapsedTime < header.waitTime)
+                return task.jumpTo + 1;
+            else
+            {
+                for (mab::MD* md : addedMds)
+                {
+                    md->disable();
+                }
+            }
+        }
     }
 
     return index + 1;

@@ -29,15 +29,16 @@ class TestScript
                                                               "Control",  // 2
                                                               "Motion"};  // 3
 
-    const char* blockNames[CodeBlockType_E::COUNT] = {"Move to position",    // 0
-                                                      "Move with velocity",  // 1
-                                                      "Move with torque",    // 2
-                                                      "Repeat N Times",      // 3
-                                                      "End repeat",          // 4
-                                                      "Wait",                // 5
-                                                      "Add MDs",             // 6
-                                                      "Set mode",            // 7
-                                                      "Set gains"};          // 8
+    const char* blockNames[CodeBlockType_E::COUNT] = {"Move to position",       // 0
+                                                      "Move with velocity",     // 1
+                                                      "Move with torque",       // 2
+                                                      "Repeat N Times",         // 3
+                                                      "End repeat",             // 4
+                                                      "Wait",                   // 5
+                                                      "Add MDs",                // 6
+                                                      "Set mode",               // 7
+                                                      "Set gains",              // 8
+                                                      "Repeat For N Seconds"};  // 9
 
     CodeGroupType_E blockGroup[CodeBlockType_E::COUNT] = {
         GROUP_MOTION,   // MOVE_TO_POSITION
@@ -48,7 +49,8 @@ class TestScript
         GROUP_CONTROL,  // WAIT
         GROUP_SETTERS,  // ADD_MDS
         GROUP_SETTERS,  // SET_MODE
-        GROUP_SETTERS   // SET_GAINS
+        GROUP_SETTERS,  // SET_GAINS
+        GROUP_CONTROL   // REPEAT_FOR_TIME
     };
 
     struct CodeBlock_S
@@ -114,6 +116,7 @@ class TestScript
     void drawMoveWithVelFunction(CodeBlock_S& block);
     void drawMoveWithTrqFunction(CodeBlock_S& block);
     void drawRepeatNTimesFunction(CodeBlock_S& block);
+    void drawRepeatForNSecondsFunction(CodeBlock_S& block);
     void drawWaitFunction(CodeBlock_S& block);
     void drawControlFunction();
     void drawSetterFunction();
@@ -125,6 +128,7 @@ class TestScript
     void drawMoveDetails(CodeBlock_S& block);
 
     // Helper Functions
+    bool        isLoopHeader(CodeBlockType_E type);
     void        chooseButtonStyle(CodeGroupType_E group);
     ImVec4      getGroupColor(CodeGroupType_E group);
     std::string getModeName(mab::MdMode_E& modeName);

@@ -3,6 +3,7 @@
 #include "candle.hpp"
 #include "imgui.h"
 #include "mab_types.hpp"
+#include <chrono>
 #include <memory>
 #include <mutex>
 #include <atomic>
@@ -93,6 +94,7 @@ enum CodeBlockType_E
     ADD_MDS,           // 6
     SET_MODE,          // 7
     SET_GAINS,         // 8
+    REPEAT_FOR_TIME,   // 9
     COUNT
 };
 
@@ -107,7 +109,7 @@ struct Task_S
     mab::canId_t              id;
 
     // Wait time
-    float waitTime;
+    float waitTime;  // used also for repeat for n seconds
 
     // SETTER PARAMETERS
     mab::MdMode_E setMode;
@@ -127,6 +129,8 @@ struct Task_S
     int repeatNumber = 1;
     int jumpTo       = -1;
     int loopsLeft    = 0;
+
+    std::chrono::steady_clock::time_point forNSecondsLoopStart;
 };
 
 struct commonMemory_S

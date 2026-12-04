@@ -199,7 +199,7 @@ void TestScript::drawMainScriptMenu()
 
                 blockLayout.push_back({backgroundMin.y, backgroundMax.y, slotDepth});
 
-                if (block.type == CodeBlockType_E::REPEAT_N_TIMES)
+                if (isLoopHeader(block.type))
                     openRepeats.push_back({blockNumber, minimumPos, maximumPos});
 
                 nextBlockPosition_y = maximumPos.y + 2 * pad_x + spacingBetweenBlocks;
@@ -230,7 +230,7 @@ void TestScript::drawMainScriptMenu()
                                     repeatRunning);
                     openRepeats.pop_back();
                 }
-                else if (block.type != CodeBlockType_E::REPEAT_N_TIMES)
+                else if (!isLoopHeader(block.type))
                 {
                     drawBlockBackground(dl,
                                         minimumPos,
@@ -373,7 +373,7 @@ void TestScript::drawMainScriptMenu()
         if (insertType >= 0)
         {
             script.insert(script.begin() + insertAt, CodeBlock_S{(CodeBlockType_E)insertType});
-            if (insertType == CodeBlockType_E::REPEAT_N_TIMES)
+            if (isLoopHeader(CodeBlockType_E(insertType)))
                 script.insert(script.begin() + insertAt + 1,
                               CodeBlock_S{CodeBlockType_E::REPEAT_END});
             selected = insertAt;
@@ -449,7 +449,7 @@ void TestScript::drawStartInstructionButton()
 
         for (int i = 0; i < numberOfTasks; i++)
         {
-            if (script[i].type == CodeBlockType_E::REPEAT_N_TIMES)
+            if (isLoopHeader(script[i].type))
             {
                 int end                         = findLoopEnd(i);
                 m_data->scriptTasks[i].jumpTo   = end;
@@ -498,6 +498,9 @@ void TestScript::drawBlockContent(CodeBlock_S& block, float footerWidth)
             break;
         case CodeBlockType_E::REPEAT_N_TIMES:
             drawRepeatNTimesFunction(block);
+            break;
+        case CodeBlockType_E::REPEAT_FOR_TIME:
+            drawRepeatForNSecondsFunction(block);
             break;
         case CodeBlockType_E::WAIT:
             drawWaitFunction(block);
@@ -551,6 +554,13 @@ void TestScript::drawMoveWithVelFunction(CodeBlock_S& block)
     ImGui::InputFloat("##vel", &block.task.moveVelocity, 0.0f, 0.0f, "%.2f");
 
     ImGui::SameLine();
+    ImGui::Text("rad/s with velocity margin");
+
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(70);
+    ImGui::InputFloat("##vel_window", &block.task.setWindowVelocity, 0.0f, 0.0f, "%.2f");
+
+    ImGui::SameLine();
     ImGui::Text("rad/s");
 }
 
@@ -580,6 +590,21 @@ void TestScript::drawRepeatNTimesFunction(CodeBlock_S& block)
 
     ImGui::SameLine();
     ImGui::Text("times");
+}
+
+void TestScript::drawRepeatForNSecondsFunction(CodeBlock_S& block)
+{
+    ImGui::AlignTextToFramePadding();
+    ImGui::Text("Repeat For");
+
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(70);
+    ImGui::InputFloat("##n_seconds", &block.task.waitTime, 0.0f, 0.0f);
+    if (block.task.waitTime < 1)
+        block.task.waitTime = 1;
+
+    ImGui::SameLine();
+    ImGui::Text("seconds");
 }
 
 void TestScript::drawWaitFunction(CodeBlock_S& block)
@@ -710,6 +735,11 @@ Helper Functions
 
 */
 
+bool TestScript::isLoopHeader(CodeBlockType_E type)
+{
+    return type == CodeBlockType_E::REPEAT_N_TIMES || type == CodeBlockType_E::REPEAT_FOR_TIME;
+}
+
 void TestScript::chooseButtonStyle(CodeGroupType_E group)
 {
     switch (group)
@@ -778,13 +808,13 @@ std::string TestScript::getModeName(mab::MdMode_E& modeName)
 
 int TestScript::findLoopEnd(int start)
 {
-    if (script[start].type != CodeBlockType_E::REPEAT_N_TIMES)
+    if (!isLoopHeader(script[start].type))
         return start;
 
     int openedRepeatLoops = 0;
     for (int blockIndex = start; blockIndex < (int)script.size(); blockIndex++)
     {
-        if (script[blockIndex].type == CodeBlockType_E::REPEAT_N_TIMES)
+        if (isLoopHeader(script[blockIndex].type))
             openedRepeatLoops++;
         else if (script[blockIndex].type == CodeBlockType_E::REPEAT_END)
         {
@@ -822,7 +852,7 @@ void TestScript::drawBlockBackground(ImDrawList*     dl,
             rounding = 4.0f;
             dl->AddRectFilled(minimumPos, maximumPos, IM_COL32(40, 40, 45, 255), rounding);
             dl->AddRectFilled(minimumPos,
-                              ImVec2(minimumPos.x + 6.0f, maximumPos.y),
+                              ImVec2(minimumPos.x + 4.0f, maximumPos.y),
                               col,
                               rounding,
                               ImDrawFlags_RoundCornersLeft);
