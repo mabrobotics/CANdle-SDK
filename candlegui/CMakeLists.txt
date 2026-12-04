@@ -27,17 +27,19 @@ find_package(OpenGL REQUIRED)
 find_package(Threads REQUIRED)
 find_package(glfw3 QUIET)
 
+# glfw comes from the system; it is already a package dependency of mdgui
+# (libglfw3). Configuring fails if it is missing rather than downloading a copy.
 if(NOT TARGET glfw AND NOT TARGET glfw3)
-    include(FetchContent)
-    FetchContent_Declare(
-        glfw
-        URL https://github.com/glfw/glfw/archive/refs/tags/3.4.zip
-    )
-    set(GLFW_BUILD_DOCS OFF CACHE BOOL "" FORCE)
-    set(GLFW_BUILD_TESTS OFF CACHE BOOL "" FORCE)
-    set(GLFW_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
-    set(GLFW_INSTALL OFF CACHE BOOL "" FORCE)
-    FetchContent_MakeAvailable(glfw)
+    find_package(PkgConfig QUIET)
+    if(PkgConfig_FOUND)
+        pkg_check_modules(GLFW3 QUIET glfw3)
+    endif()
+    if(NOT GLFW3_FOUND)
+        message(FATAL_ERROR
+            "glfw3 not found. Install it (Debian/Ubuntu: libglfw3-dev, "
+            "Fedora: glfw-devel, Arch: glfw, macOS: brew install glfw), "
+            "or configure with -DCANDLESDK_BUILD_MDGUI=OFF.")
+    endif()
 endif()
 
 add_library(imgui STATIC

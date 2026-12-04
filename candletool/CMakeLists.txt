@@ -28,8 +28,6 @@ else()
   set(CANDLETOOL_PACKAGE_EXTENSION "deb")
 endif()
 
-add_subdirectory(3rd_party/CLI11)
-
 set(CANDLETOOL_SOURCES
   src/candle_cli.cpp
   src/candletool_cli.cpp
@@ -87,9 +85,8 @@ target_compile_definitions(
   CANDLETOOL_PACKAGE_SUFFIX="-${CANDLETOOL_PACKAGE_PLATFORM}.${CANDLETOOL_PACKAGE_EXTENSION}"
 )
 
-target_link_libraries(candletool CLI11)
-# Bundled CLI11 first, before any system-wide copy (e.g. Homebrew) that may be older
-target_include_directories(candletool BEFORE PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/3rd_party/CLI11/include)
+# Bundled CLI11 single header first, before any system-wide copy (e.g. Homebrew) that may be older
+target_include_directories(candletool BEFORE PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/3rd_party/CLI11)
 
 # add_unit_test_executable(pds_cli_test tests/pds_cli_test.cpp)
 # target_include_directories(pds_cli_test PRIVATE include)
