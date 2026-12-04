@@ -411,6 +411,15 @@ void HardwareCandle::stopScript()
     scriptRunning   = false;
     taskStarted     = false;
     tempTaskCounter = 0;
+
+    if (!addedMds.empty())
+    {
+        for (mab::MD* md : addedMds)
+        {
+            md->disable();
+        }
+    }
+
     addedMds.clear();
 }
 
