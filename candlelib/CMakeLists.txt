@@ -14,8 +14,6 @@ if(UNIX)
     find_package(libusb REQUIRED)
 endif()
 if(WIN32)
-    set(LIBUSB_WINDOWS_DYNAMIC
-      ${CMAKE_CURRENT_SOURCE_DIR}/third_party/libusb/lib/windows/libusb-1.0.dll)
     set(LIBUSB_WINDOWS_STATIC
       ${CMAKE_CURRENT_SOURCE_DIR}/third_party/libusb/lib/windows/libusb-1.0.a)
     set(LIBUSB_INCLUDE_DIR
