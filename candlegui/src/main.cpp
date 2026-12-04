@@ -1,5 +1,9 @@
-#include <string>
 #define GL_SILENCE_DEPRECATION
+
+#include <memory>
+#include <string>
+#include "commonMemory.hpp"
+#include "LogCapture.hpp"
 #include "GUI.hpp"
 #include "HardwareThread.hpp"
 #include "Recorder.hpp"
@@ -34,6 +38,37 @@ static std::filesystem::path getConfigDir()
 // Main code
 int main(int argc, char** argv)
 {
+    std::string busType = "usb";
+
+    for (int i = 1; i < argc; i++)
+    {
+        std::string_view arg(argv[i]);
+
+        if (arg.substr(0, 6) == "--bus=")
+        {
+            busType = arg.substr(6);
+        }
+    }
+
+    std::shared_ptr<commonMemory_S> m_common = std::make_shared<commonMemory_S>();
+
+    if (busType == "usb")
+    {
+        m_common->busType = commonMemory_S::busType_E::USB;
+    }
+    else if (busType == "spi")
+    {
+        m_common->busType = commonMemory_S::busType_E::SPI;
+    }
+    else
+    {
+        std::cerr << busType << " is invalid bus type, try: \"usb, spi \"." << std::endl;
+        m_common->busType = commonMemory_S::busType_E::UNKNOWN;
+        return 1;
+    }
+
+    startLogCapture(m_common->loggerCli);
+
     glfwSetErrorCallback(glfw_error_callback);
     if (!glfwInit())
         return 1;
@@ -84,35 +119,6 @@ int main(int argc, char** argv)
     else
     {
         io.Fonts->AddFontDefault();
-    }
-
-    std::string busType = "usb";
-
-    for (int i = 1; i < argc; i++)
-    {
-        std::string_view arg(argv[i]);
-
-        if (arg.substr(0, 6) == "--bus=")
-        {
-            busType = arg.substr(6);
-        }
-    }
-
-    auto m_common = std::make_shared<commonMemory_S>();
-
-    if (busType == "usb")
-    {
-        m_common->busType = commonMemory_S::busType_E::USB;
-    }
-    else if (busType == "spi")
-    {
-        m_common->busType = commonMemory_S::busType_E::SPI;
-    }
-    else
-    {
-        std::cerr << busType << "is invalid bus type, try: \"usb, spi \"." << std::endl;
-        m_common->busType = commonMemory_S::busType_E::UNKNOWN;
-        return 1;
     }
 
     std::atomic<bool> isRunning{true};

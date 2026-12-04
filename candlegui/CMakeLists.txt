@@ -58,6 +58,7 @@ set(CANDLEGUI_SOURCES
     src/TestScript.cpp
     src/BusActuatorsMenu.cpp
     src/HardwareThread.cpp
+    src/LogCapture.cpp
     src/Recorder.cpp
     src/GuiStyle.cpp
     logo.rc

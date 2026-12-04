@@ -46,7 +46,13 @@ void MonitorMenu::drawMonitorMenu()
     }
     ImGui::EndChild();
     ImGui::SameLine();
-    drawRecordDataMenu();
+    if (ImGui::BeginChild(
+            "Right Column Monitor", ImVec2(0, 0), ImGuiChildFlags_None, GuiStyle::flagsBackMenu))
+    {
+        drawRecordDataMenu();
+        drawLogCliMenu();
+    }
+    ImGui::EndChild();
 }
 
 void MonitorMenu::drawActuatorMenu()
@@ -122,6 +128,7 @@ void MonitorMenu::drawPlotsMenu()
         const ImVec2 avail   = ImGui::GetContentRegionAvail();
         const ImVec2 spacing = ImGui::GetStyle().ItemSpacing;
         const ImVec2 cellSize((avail.x - spacing.x) * 0.5f, (avail.y - spacing.y) * 0.5f);
+        recordDataMenuHeight = cellSize.y;
 
         GuiStyle::childOuterStyle();
         if (ImGui::BeginChild("##Plot1", cellSize, ImGuiChildFlags_Borders))
@@ -235,7 +242,7 @@ void MonitorMenu::drawRecordDataMenu()
 
     GuiStyle::childOuterStyle();
     if (ImGui::BeginChild("##Record Data Menu",
-                          ImVec2(0, 0),
+                          ImVec2(0, recordDataMenuHeight),
                           ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY,
                           GuiStyle::flagsBackMenu))
     {
@@ -251,6 +258,58 @@ void MonitorMenu::drawRecordDataMenu()
 
         if (availableToRecord)
             ImGui::EndDisabled();
+    }
+    ImGui::EndChild();
+    GuiStyle::endChildOuterStyle();
+}
+
+void MonitorMenu::drawLogCliMenu()
+{
+    GuiStyle::childOuterStyle();
+    if (ImGui::BeginChild("##Log CLI Data Menu",
+                          ImVec2(0, -1),
+                          ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY,
+                          GuiStyle::flagsBackMenu))
+    {
+        ImGui::PushFont(nullptr, GuiStyle::headerFontSize);
+        ImGui::Text("Log CLI Data");
+        ImGui::PopFont();
+
+        LogBuffer& log = *m_data->loggerCli;
+
+        GuiStyle::buttonCloseStyle();
+        if (ImGui::Button("Clear"))
+            logClear(log);
+        GuiStyle::endButtonStyle();
+
+        ImGui::SameLine();
+        GuiStyle::checkboxStyle();
+        ImGui::Checkbox("Auto-scroll", &logAutoScroll);
+        GuiStyle::endCheckboxStyle();
+
+        GuiStyle::childInnerStyle();
+        if (ImGui::BeginChild("##LogScroll",
+                              ImVec2(0, -1),
+                              ImGuiChildFlags_Borders,
+                              ImGuiWindowFlags_HorizontalScrollbar))
+        {
+            std::lock_guard<std::mutex> lock(log.mtx);
+            int first = (log.head - log.count + LOG_MAX_LINES) % LOG_MAX_LINES;
+
+            ImGuiListClipper clipper;
+            clipper.Begin(log.count);
+            while (clipper.Step())
+            {
+                for (int i = clipper.DisplayStart; i < clipper.DisplayEnd; i++)
+                {
+                    ImGui::TextUnformatted(log.lines[(first + i) % LOG_MAX_LINES]);
+                }
+            }
+            if (logAutoScroll && ImGui::GetScrollY() >= ImGui::GetScrollMaxY())
+                ImGui::SetScrollHereY(1.0f);
+        }
+        ImGui::EndChild();
+        GuiStyle::endChildInnerStyle();
     }
     ImGui::EndChild();
     GuiStyle::endChildOuterStyle();

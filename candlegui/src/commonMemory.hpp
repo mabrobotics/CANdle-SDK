@@ -1,4 +1,5 @@
 #pragma once
+#include "LogCapture.hpp"
 #include "MD.hpp"
 #include "candle.hpp"
 #include "imgui.h"
@@ -253,6 +254,9 @@ struct commonMemory_S
     std::vector<MDGroup_S>     MDGroups;
     mab::canId_t               chosenID = 0;
     mab::CANdleDatarate_E      candleDatarate;
+
+    // Logging CLI
+    std::shared_ptr<LogBuffer> loggerCli = std::make_shared<LogBuffer>();
 
     // Task handling
     Task_S scriptTasks[Task_S::MAX_TASKS];

@@ -27,12 +27,16 @@ class MonitorMenu
     // Dimensions of windows
     float canBusInfoBarHeight  = 170.0f;
     float liveValuesMenuHeight = 170.0f;
+    float recordDataMenuHeight;
 
     // Recording variables
     std::vector<std::string> recordingFiles;
     int                      selectedRecording = -1;
     bool                     guiWasRecording   = false;
     bool                     exportOk          = false;
+
+    // Logging CLI
+    bool logAutoScroll = true;
 
     // Testing
     std::filesystem::path exportDir;
@@ -46,6 +50,7 @@ class MonitorMenu
     void drawPlotsMenu();
     void drawLiveValuesMenu();
     void drawRecordDataMenu();
+    void drawLogCliMenu();
 
     void drawRecordingButtons();
     void drawExportButtons();
