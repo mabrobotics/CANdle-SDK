@@ -109,11 +109,14 @@ install(
   COMPONENT candletool)
 
 if(WIN32)
-  add_executable(candle-win-driver IMPORTED
-    ${CMAKE_CURRENT_SOURCE_DIR}/tools/candlesdk-win-driver.exe)
+  # Shared with mdgui; see tools/README.md
+  set(CANDLESDK_WIN_DRIVER ${CMAKE_CURRENT_SOURCE_DIR}/../tools/candlesdk-win-driver.exe)
 
-  install(PROGRAMS ${CMAKE_CURRENT_SOURCE_DIR}/tools/candlesdk-win-driver.exe
-    TYPE BIN)
+  add_executable(candle-win-driver IMPORTED)
+  set_property(TARGET candle-win-driver PROPERTY IMPORTED_LOCATION
+    "${CANDLESDK_WIN_DRIVER}")
+
+  install(PROGRAMS ${CANDLESDK_WIN_DRIVER} TYPE BIN)
   install(TARGETS candletool RUNTIME COMPONENT candletool)
 
   install(

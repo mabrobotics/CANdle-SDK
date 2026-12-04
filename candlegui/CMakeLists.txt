@@ -144,10 +144,13 @@ else()
 endif()
 
 if(WIN32)
+    # Shared with candletool; see tools/README.md
+    set(CANDLESDK_WIN_DRIVER ${CMAKE_CURRENT_SOURCE_DIR}/../tools/candlesdk-win-driver.exe)
+
     add_executable(candlesdk-win-driver IMPORTED)
-    set_property(TARGET candlesdk-win-driver PROPERTY IMPORTED_LOCATION "${CMAKE_CURRENT_SOURCE_DIR}/tools/candlesdk-win-driver.exe")
-   
-    install(PROGRAMS ${CMAKE_CURRENT_SOURCE_DIR}/tools/candlesdk-win-driver.exe DESTINATION bin COMPONENT candlegui)
+    set_property(TARGET candlesdk-win-driver PROPERTY IMPORTED_LOCATION "${CANDLESDK_WIN_DRIVER}")
+
+    install(PROGRAMS ${CANDLESDK_WIN_DRIVER} DESTINATION bin COMPONENT candlegui)
     
     target_compile_definitions(mdgui PRIVATE DEFAULT_custom_CONFIG_DIR="${CMAKE_INSTALL_SYSCONFDIR}/custom/config")
 elseif(UNIX)

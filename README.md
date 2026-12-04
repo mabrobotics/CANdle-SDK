@@ -143,7 +143,25 @@ sudo apt install build-essential git cmake pkg-config libusb-1.0-0-dev libglfw3-
 
 #### Windows
 
-Building requires w64devkit, which can be downloaded and configured automatically by the build script below.
+Install Git, CMake and NSIS with [winget](https://learn.microsoft.com/windows/package-manager/winget/)
+(NSIS is what `make package` uses to build the installers):
+
+```powershell
+winget install git
+winget install cmake
+winget install nsis
+```
+
+Open a new terminal afterwards so the updated `PATH` takes effect, and check
+they are visible:
+
+```powershell
+cmake --version
+makensis /VERSION
+```
+
+The compiler toolchain (w64devkit) is downloaded and set up by the build script
+below, so there is nothing else to install.
 
 You'll also need the WinUSB driver for CANdle — see the driver setup steps in [Install candletool & mdgui](#install-candletool--mdgui) above.
 
@@ -208,6 +226,10 @@ Natively, from PowerShell:
 ```powershell
 ./launch/buildForWindows.bat
 ```
+
+> **Note:** on a machine without w64devkit, the first run downloads and extracts
+> it to `C:\w64devkit`, then exits without building. Run the script a second
+> time to produce the binaries and installers.
 
 Or cross-compile from Linux using Docker:
 
