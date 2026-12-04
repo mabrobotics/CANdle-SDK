@@ -26,6 +26,8 @@ namespace GuiStyle
     inline float decisionButtonWidth     = 120.0f;
     inline float leftMenuWideButtonWidth = leftMenuBarWidth - (leftMenuPadding * 2.0f);
 
+    inline ImVec2 plotColorButtonSize = ImVec2(14.f, 14.f);
+
     // Fonts
     inline float headerFontSize = 18.0f;
 

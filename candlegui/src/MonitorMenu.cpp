@@ -68,24 +68,36 @@ void MonitorMenu::drawActuatorMenu()
         if (testOngoing)
             ImGui::BeginDisabled();
 
-        ImGui::Text("Actuators");
-
         ImGui::PushFont(nullptr, GuiStyle::headerFontSize);
-        float statusX = ImGui::GetFontSize() * 8.0f;
+        ImGui::Text("Actuators");
+        ImGui::PopFont();
 
         if (!MonitorMenuMDStatus.empty())
         {
             for (size_t i = 0; i < MonitorMenuMDStatus.size(); i++)
             {
+                ImVec4 color = ImPlot::GetColormapColor(i);
+                if (plotHidden[i])
+                    color = ImVec4(GuiStyle::buttonColor);
+
+                ImGui::PushID(i);
+                if (ImGui::ColorButton("##plotToggle",
+                                       color,
+                                       ImGuiColorEditFlags_NoTooltip,
+                                       GuiStyle::plotColorButtonSize))
+                    plotHidden[i] = !plotHidden[i];
+                ImGui::PopID();
+
+                ImGui::SameLine();
+
                 const MDStatus_S& status = MonitorMenuMDStatus[i];
 
                 if (std::isnan(status.driverTemp))
-                    ImGui::Text("ID %u   --", (unsigned)status.id);
+                    ImGui::Text("MD %u   --", (unsigned)status.id);
                 else
-                    ImGui::Text("ID %u   %.1f C", (unsigned)status.id, status.driverTemp);
+                    ImGui::Text("MD %u   %.1f C", (unsigned)status.id, status.driverTemp);
 
-                ImGui::SameLine(statusX);
-
+                ImGui::SameLine();
                 if (!status.valid)
                     ImGui::TextDisabled("--");
                 else if (status.quickStatusIsOK)
@@ -94,7 +106,6 @@ void MonitorMenu::drawActuatorMenu()
                     ImGui::TextColored(GuiStyle::redColor, "ERR");
             }
         }
-        ImGui::PopFont();
 
         if (testOngoing)
         {
@@ -183,7 +194,9 @@ void MonitorMenu::drawLiveValuesMenu()
     if (ImGui::BeginChild(
             "##Live Values Menu", ImVec2(0, 0), ImGuiChildFlags_Borders, GuiStyle::flagsBackMenu))
     {
+        ImGui::PushFont(nullptr, GuiStyle::headerFontSize);
         ImGui::Text("Live Values");
+        ImGui::PopFont();
 
         ImVec2 tableSize = ImVec2(0.0f, ImGui::GetContentRegionAvail().y);
 
@@ -599,13 +612,25 @@ void MonitorMenu::drawDevicePlot(PlotSignal_E signal, const char* plotId, const 
             if (n == 0)
                 continue;
 
+            int row = -1;
+            for (size_t k = 0; k < MonitorMenuMDStatus.size(); k++)
+            {
+                if (MonitorMenuMDStatus[k].id == p.id)
+                {
+                    row = (int)k;
+                    break;
+                }
+            }
+            if (row < 0 || plotHidden[row])
+                continue;
+
             const int pointsCount = static_cast<int>(std::min(n, DevicePlot_S::SIZE));
 
             ImPlotSpec spec;
             spec.Offset = (n < DevicePlot_S::SIZE) ? 0 : static_cast<int>(n % DevicePlot_S::SIZE);
 
             char label[16];
-            std::snprintf(label, sizeof(label), "ID %u", static_cast<unsigned>(p.id));
+            std::snprintf(label, sizeof(label), "MD %u", static_cast<unsigned>(p.id));
 
             ImPlot::PlotLine(label, p.time, p.signal(signal), pointsCount, spec);
         }

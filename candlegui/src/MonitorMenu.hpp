@@ -58,6 +58,8 @@ class MonitorMenu
     bool drawFolderBrowserPopup(const char* popupId, std::filesystem::path& result);
 
     // Draw Plots
+    bool plotHidden[8] = {};  // TODO MAX_ACTUATORS
+
     void drawDevicePlot(PlotSignal_E signal, const char* plotId, const char* yLabel);
 
     void drawVelocityPlots()
