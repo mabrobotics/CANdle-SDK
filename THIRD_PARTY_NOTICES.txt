@@ -9,7 +9,7 @@ Component              License                  Used in
 ---------------------  -----------------------  -------------------------------------------
 libusb 1.0             LGPL-2.1-or-later        candlelib (static on Windows, shared on Linux)
 libwdi                 LGPL-3.0                 candlesdk-win-driver.exe (Windows installers)
-CLI11                  BSD-3-Clause             candletool
+CLI11 2.5.0            BSD-3-Clause             candletool (single header, vendored)
 mINI                   MIT                      candletool
 PicoSHA2               MIT                      candletool
 json.h (sheredom)      Unlicense                candletool
@@ -542,7 +542,7 @@ The GNU General Public License does not permit incorporating your program into p
 CLI11 - BSD 3-Clause License
 ================================================================================
 
-CLI11 2.2 Copyright (c) 2017-2025 University of Cincinnati, developed by Henry
+CLI11 2.5.0 Copyright (c) 2017-2025 University of Cincinnati, developed by Henry
 Schreiner under NSF AWARD 1414736. All rights reserved.
 
 Redistribution and use in source and binary forms of CLI11, with or without

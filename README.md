@@ -127,18 +127,19 @@ This section is for developers building the C++ library, candletool, or mdgui th
 ```bash
 git clone https://github.com/mabrobotics/CANdle-SDK.git
 cd CANdle-SDK
-git submodule update --init --recursive
 ```
 
-> **Note:** a zipped download of the repository will not work, since it relies on git submodules.
+> **Note:** submodules are only needed to run the unit tests (`-DMAKE_TESTS=ON`), which build against GoogleTest. Fetch them with `git submodule update --init --recursive` if you need them.
 
 ### Prerequisites
 
 #### Linux
 
 ```bash
-sudo apt install build-essential git cmake libusb-1.0-0-dev
+sudo apt install build-essential git cmake pkg-config libusb-1.0-0-dev libglfw3-dev libgl1-mesa-dev libx11-dev
 ```
+
+`libglfw3-dev`, `libgl1-mesa-dev` and `libx11-dev` are only needed for mdgui. To build without it, drop them and configure with `-DCANDLESDK_BUILD_MDGUI=OFF`.
 
 #### Windows
 
@@ -162,13 +163,13 @@ Install [Homebrew](https://brew.sh) if you don't have it yet:
 
 On Apple Silicon, follow the "Next steps" printed by the installer to add `brew` to your `PATH` (or run `eval "$(/opt/homebrew/bin/brew shellenv)"` in the current shell).
 
-Then install CMake and libusb:
+Then install CMake, libusb and GLFW:
 
 ```bash
-brew install cmake libusb
+brew install cmake libusb glfw
 ```
 
-GLFW (needed by mdgui) is downloaded automatically during the CMake configure step if it isn't already installed, so an internet connection is required on the first build.
+GLFW is only needed for mdgui. To build without it, drop it and configure with `-DCANDLESDK_BUILD_MDGUI=OFF`.
 
 ### Build
 
