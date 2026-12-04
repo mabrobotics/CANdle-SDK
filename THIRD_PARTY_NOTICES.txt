@@ -10,7 +10,7 @@ Component              License                  Used in
 libusb 1.0             LGPL-2.1-or-later        candlelib (static on Windows, shared on Linux)
 libwdi                 LGPL-3.0                 candlesdk-win-driver.exe (Windows installers)
 CLI11 2.5.0            BSD-3-Clause             candletool (single header, vendored)
-mINI                   MIT                      candletool
+mINI                   MIT                      candlelib (EDS parsing), candletool
 PicoSHA2               MIT                      candletool
 json.h (sheredom)      Unlicense                candletool
 Dear ImGui             MIT                      mdgui

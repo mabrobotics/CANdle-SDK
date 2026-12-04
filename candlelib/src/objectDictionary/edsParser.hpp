@@ -10,11 +10,9 @@
 #include <algorithm>
 #include <cctype>
 #include <charconv>
-#include "configHelpers.hpp"
 #include "mab_types.hpp"
 #include "logger.hpp"
 #include "edsEntry.hpp"
-#include "mini/ini.h"
 
 namespace mab
 {
@@ -37,8 +35,6 @@ namespace mab
             const std::filesystem::path& edsFilePath);
 
       private:
-        static EDSEntry::EDSValueMetaData parseValueMetadata(mINI::INIMap<std::string>& entry);
-
         static inline bool isEntry(std::string_view s)
         {
             return !s.empty() &&

@@ -1,10 +1,5 @@
 cmake_minimum_required(VERSION 3.8...3.25)
 
-# Sources shared by multiple targets
-set(COMMON_SOURCES
-    ../candlelib/src/objectDictionary/edsParser.cpp
-)
-
 # Include directories shared by multiple targets
 set(COMMON_INCLUDES
     ../candlelib/include
@@ -20,10 +15,8 @@ file(GLOB APP_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/cpp/*.cpp)
 foreach(testsourcefile ${APP_SOURCES})
     get_filename_component(executable ${testsourcefile} NAME_WE)
 
-    add_executable(${executable}
-        ${testsourcefile}
-        ${COMMON_SOURCES}
-    )
+    # EDSParser and friends come from libcandle; don't recompile its sources here
+    add_executable(${executable} ${testsourcefile})
 
     target_include_directories(${executable} PRIVATE ${COMMON_INCLUDES})
 
