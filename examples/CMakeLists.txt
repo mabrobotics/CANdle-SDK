@@ -32,4 +32,8 @@ foreach(testsourcefile ${APP_SOURCES})
         target_link_libraries(${executable} PRIVATE -static-libstdc++ -static-libgcc)
     endif()
 endforeach()
-add_subdirectory(unit_test)
+
+# The unit-test example needs gtest, which is only configured when MAKE_TESTS is on
+if(MAKE_TESTS)
+    add_subdirectory(unit_test)
+endif()
