@@ -1037,9 +1037,6 @@ namespace mab
                                                                 : 1.f)) +
                     2000;
 
-                if (md->isMDError(md->enable()))
-                    return;
-
                 registers.runHoming.value = 1;
                 if (md->isMDError(md->writeRegister(registers.runHoming)))
                 {
