@@ -37,6 +37,9 @@
 
 namespace mab
 {
+    constexpr u32 HOMING_IN_PROGRESS_BIT = 1u << 30;
+    constexpr u32 HOMING_HOMED_BIT       = 1u << 31;
+
     /// @brief Decode the homing status register bitfield into a readable flag list
     static std::string homingStatusToString(u32 status)
     {
@@ -48,8 +51,8 @@ namespace mab
                      {1u << 1, "travel exceeded"},
                      {1u << 2, "timeout"},
                      {1u << 3, "aborted"},
-                     {1u << 30, "in progress"},
-                     {1u << 31, "homed"}};
+                     {HOMING_IN_PROGRESS_BIT, "in progress"},
+                     {HOMING_HOMED_BIT, "homed"}};
 
         std::string result;
         for (const auto& flag : FLAGS)
@@ -996,6 +999,108 @@ namespace mab
                     return;
                 }
                 m_logger.success("MD configuration saved successfully!");
+            });
+
+        // Homing ==========================================================================
+        // candletool md homing
+        auto* homing =
+            mdCLi->add_subcommand("homing", "Run the homing procedure.")->needs(mdCanIdOption);
+        homing->callback(
+            [this, candleBuilder, mdCanId]()
+            {
+                auto md = getMd(mdCanId, candleBuilder);
+                if (md == nullptr)
+                    return;
+                MDRegisters_S& registers = md->m_mdRegisters;
+
+                if (!isVersionAtLeast(getMdFirmwareVersion(*md), 3, 1, 0))
+                {
+                    m_logger.error("Homing requires MD firmware 3.1.0 or later!");
+                    return;
+                }
+                if (md->isMDError(md->readRegisters(registers.homingMode,
+                                                    registers.homingTorque,
+                                                    registers.homingVelocity,
+                                                    registers.homingMaxTravel)))
+                    return;
+                if (registers.homingMode.value == 0)
+                {
+                    m_logger.error("Homing mode (0x070) is DISABLED - configure homing first!");
+                    return;
+                }
+
+                const f32 torqueLimit = registers.homingTorque.value;
+                // The drive aborts on its own after 2x the ideal travel time, this is a backstop
+                const u32 timeoutMs =
+                    (u32)(3000.f * registers.homingMaxTravel.value /
+                          (registers.homingVelocity.value > 0.f ? registers.homingVelocity.value
+                                                                : 1.f)) +
+                    2000;
+
+                if (md->isMDError(md->enable()))
+                    return;
+
+                registers.runHoming.value = 1;
+                if (md->isMDError(md->writeRegister(registers.runHoming)))
+                {
+                    md->disable();
+                    return;
+                }
+                m_logger.info("Homing started, torque threshold %.2f Nm...", torqueLimit);
+
+                constexpr u32 POLL_US     = 20'000;
+                f32           maxTorque   = 0.f;
+                bool          seenRunning = false;
+                bool          timedOut    = false;
+                u32           status      = 0;
+                for (u32 elapsedMs = 0;; elapsedMs += POLL_US / 1000)
+                {
+                    usleep(POLL_US);
+                    if (md->isMDError(
+                            md->readRegisters(registers.homingStatus, registers.motorTorque)))
+                        continue;
+
+                    status        = registers.homingStatus.value;
+                    const f32 trq = fabsf(registers.motorTorque.value);
+                    if (trq > maxTorque)
+                        maxTorque = trq;
+
+                    // The old result stays in the register until the drive picks the command up
+                    constexpr u32 START_GRACE_MS = 500;
+                    if (status & HOMING_IN_PROGRESS_BIT)
+                        seenRunning = true;
+                    else if (seenRunning || elapsedMs > START_GRACE_MS)
+                        break;
+
+                    if (elapsedMs > timeoutMs)
+                    {
+                        timedOut = true;
+                        break;
+                    }
+                }
+                md->disable();
+
+                m_logger << "- peak torque: " << std::fixed << std::setprecision(2) << maxTorque
+                         << " Nm (threshold " << torqueLimit << " Nm)" << std::endl;
+
+                if (timedOut)
+                {
+                    m_logger.error("Homing did not finish - the drive stopped responding!");
+                    return;
+                }
+                if (status & HOMING_HOMED_BIT)
+                {
+                    m_logger.success("Homing completed, position zeroed.");
+                    return;
+                }
+                m_logger.error("Homing failed: %s", homingStatusToString(status).c_str());
+                if (maxTorque < torqueLimit)
+                    m_logger.info(
+                        "The hard stop was never reached - peak torque stayed %.2f Nm below the "
+                        "%.2f Nm threshold. Lower the homing torque (0x073) or check the travel "
+                        "range (0x071).",
+                        torqueLimit - maxTorque,
+                        torqueLimit);
             });
 
         // Info ============================================================================
