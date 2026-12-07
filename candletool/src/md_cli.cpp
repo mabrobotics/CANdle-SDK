@@ -37,6 +37,32 @@
 
 namespace mab
 {
+    /// @brief Decode the homing status register bitfield into a readable flag list
+    static std::string homingStatusToString(u32 status)
+    {
+        static const struct
+        {
+            u32         mask;
+            const char* name;
+        } FLAGS[] = {{1u << 0, "params invalid"},
+                     {1u << 1, "travel exceeded"},
+                     {1u << 2, "timeout"},
+                     {1u << 3, "aborted"},
+                     {1u << 30, "in progress"},
+                     {1u << 31, "homed"}};
+
+        std::string result;
+        for (const auto& flag : FLAGS)
+        {
+            if (!(status & flag.mask))
+                continue;
+            if (!result.empty())
+                result += ", ";
+            result += flag.name;
+        }
+        return result.empty() ? "not homed" : result;
+    }
+
     /// @brief Run request LATENCY_SAMPLES times and log round trip time statistics
     /// (host -> USB -> CANdle -> CAN -> MD and back)
     template <typename F>
@@ -1174,6 +1200,29 @@ namespace mab
                              << std::endl;
                     m_logger << " - position limit max: " << std::setprecision(2)
                              << as_inf(readableRegisters.positionLimitMax.value) << " rad"
+                             << std::endl;
+                }
+
+                if (isVersionAtLeast(firmwareVersion, 3, 1, 0))
+                {
+                    m_logger << "[Homing]" << std::endl;
+                    m_logger << " - mode: "
+                             << MDHomingModeValue_S::toReadable(readableRegisters.homingMode.value)
+                                    .value_or("Unknown")
+                             << std::endl;
+                    m_logger << " - direction: "
+                             << MDHomingDirValue_S::toReadable(readableRegisters.homingDir.value)
+                                    .value_or("Unknown")
+                             << std::endl;
+                    m_logger << " - max travel: " << std::setprecision(2)
+                             << readableRegisters.homingMaxTravel.value << " rad" << std::endl;
+                    m_logger << " - velocity: " << std::setprecision(2)
+                             << readableRegisters.homingVelocity.value << " rad/s" << std::endl;
+                    m_logger << " - torque: " << std::setprecision(2)
+                             << readableRegisters.homingTorque.value << " Nm" << std::endl;
+                    m_logger << " - status: 0x" << std::hex << readableRegisters.homingStatus.value
+                             << std::dec << " ("
+                             << homingStatusToString(readableRegisters.homingStatus.value) << ")"
                              << std::endl;
                 }
 

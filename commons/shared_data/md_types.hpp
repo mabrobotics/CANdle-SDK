@@ -63,12 +63,19 @@
     MD_REG(mainEncoderPosition, float, 0x063, RO)    \
     MD_REG(motorTorque, float, 0x064, RO)            \
                                                      \
+    MD_REG(homingMode, u8, 0x070, RW)                \
+    MD_REG(homingMaxTravel, float, 0x071, RW)        \
+    MD_REG(homingVelocity, float, 0x072, RW)         \
+    MD_REG(homingTorque, float, 0x073, RW)           \
+    MD_REG(homingDir, u8, 0x074, RW)                 \
+                                                     \
     MD_REG(runSaveCmd, u8, 0x080, WO)                \
     MD_REG(runTestMainEncoderCmd, u8, 0x081, WO)     \
     MD_REG(runTestAuxEncoderCmd, u8, 0x082, WO)      \
     MD_REG(runCalibrateCmd, u8, 0x083, WO)           \
     MD_REG(runCalibrateAuxEncoderCmd, u8, 0x084, WO) \
     MD_REG(runCalibratePiGains, u8, 0x085, WO)       \
+    MD_REG(runHoming, u8, 0x086, WO)                 \
     MD_REG(runRestoreFactoryConfig, u8, 0x087, WO)   \
     MD_REG(runReset, u8, 0x088, WO)                  \
     MD_REG(runClearWarnings, u8, 0x089, WO)          \
@@ -141,6 +148,7 @@
     MD_REG(bridgeStatus, u32, 0x80C, RO)             \
     MD_REG(hardwareStatus, u32, 0x80D, RO)           \
     MD_REG(communicationStatus, u32, 0x80E, RO)      \
+    MD_REG(homingStatus, u32, 0x80F, RO)             \
     MD_REG(motionStatus, u32, 0x810, RO)             \
     MD_REG(dcBusVoltage, f32, 0x811, RO)             \
     MD_REG(miscStatus, u32, 0x813, RO)               \
