@@ -120,6 +120,9 @@
     MD_REG(userGpioConfiguration, u8, 0x160, RW)     \
     MD_REG(userGpioState, u16, 0x161, RO)            \
                                                      \
+    MD_REG(motorRatedCurrent, float, 0x180, RW)      \
+    MD_REG(motorRatedTorque, float, 0x181, RW)       \
+                                                     \
     MD_REG(torqueSensor, u8, 0x0200, RW)             \
     MD_REG(torqueSensorData, f32, 0x0201, RO)        \
                                                      \
