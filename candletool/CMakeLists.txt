@@ -28,8 +28,6 @@ else()
   set(CANDLETOOL_PACKAGE_EXTENSION "deb")
 endif()
 
-add_subdirectory(3rd_party/CLI11)
-
 set(CANDLETOOL_SOURCES
   src/candle_cli.cpp
   src/candletool_cli.cpp
@@ -60,7 +58,7 @@ target_include_directories(
   candletool
   PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include
   ${CMAKE_CURRENT_SOURCE_DIR}/src/web_file_module
-  ${CMAKE_CURRENT_SOURCE_DIR}/3rd_party/mINI/src
+  ${CMAKE_CURRENT_SOURCE_DIR}/../third_party/mINI/src
   ${CMAKE_CURRENT_SOURCE_DIR}/3rd_party/sheredom_json
   ${CMAKE_CURRENT_SOURCE_DIR}/3rd_party/picosha2)
 
@@ -87,9 +85,8 @@ target_compile_definitions(
   CANDLETOOL_PACKAGE_SUFFIX="-${CANDLETOOL_PACKAGE_PLATFORM}.${CANDLETOOL_PACKAGE_EXTENSION}"
 )
 
-target_link_libraries(candletool CLI11)
-# Bundled CLI11 first, before any system-wide copy (e.g. Homebrew) that may be older
-target_include_directories(candletool BEFORE PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/3rd_party/CLI11/include)
+# Bundled CLI11 single header first, before any system-wide copy (e.g. Homebrew) that may be older
+target_include_directories(candletool BEFORE PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/3rd_party/CLI11)
 
 # add_unit_test_executable(pds_cli_test tests/pds_cli_test.cpp)
 # target_include_directories(pds_cli_test PRIVATE include)
@@ -112,11 +109,14 @@ install(
   COMPONENT candletool)
 
 if(WIN32)
-  add_executable(candle-win-driver IMPORTED
-    ${CMAKE_CURRENT_SOURCE_DIR}/tools/candlesdk-win-driver.exe)
+  # Shared with mdgui; see tools/README.md
+  set(CANDLESDK_WIN_DRIVER ${CMAKE_CURRENT_SOURCE_DIR}/../tools/candlesdk-win-driver.exe)
 
-  install(PROGRAMS ${CMAKE_CURRENT_SOURCE_DIR}/tools/candlesdk-win-driver.exe
-    TYPE BIN)
+  add_executable(candle-win-driver IMPORTED)
+  set_property(TARGET candle-win-driver PROPERTY IMPORTED_LOCATION
+    "${CANDLESDK_WIN_DRIVER}")
+
+  install(PROGRAMS ${CANDLESDK_WIN_DRIVER} TYPE BIN)
   install(TARGETS candletool RUNTIME COMPONENT candletool)
 
   install(

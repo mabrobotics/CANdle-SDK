@@ -127,22 +127,41 @@ This section is for developers building the C++ library, candletool, or mdgui th
 ```bash
 git clone https://github.com/mabrobotics/CANdle-SDK.git
 cd CANdle-SDK
-git submodule update --init --recursive
 ```
 
-> **Note:** a zipped download of the repository will not work, since it relies on git submodules.
+> **Note:** submodules are only needed to run the unit tests (`-DMAKE_TESTS=ON`), which build against GoogleTest. Fetch them with `git submodule update --init --recursive` if you need them.
 
 ### Prerequisites
 
 #### Linux
 
 ```bash
-sudo apt install build-essential git cmake libusb-1.0-0-dev
+sudo apt install build-essential git cmake pkg-config libusb-1.0-0-dev libglfw3-dev libgl1-mesa-dev libx11-dev
 ```
+
+`libglfw3-dev`, `libgl1-mesa-dev` and `libx11-dev` are only needed for mdgui. To build without it, drop them and configure with `-DCANDLESDK_BUILD_MDGUI=OFF`.
 
 #### Windows
 
-Building requires w64devkit, which can be downloaded and configured automatically by the build script below.
+Install Git, CMake and NSIS with [winget](https://learn.microsoft.com/windows/package-manager/winget/)
+(NSIS is what `make package` uses to build the installers):
+
+```powershell
+winget install git
+winget install cmake
+winget install nsis
+```
+
+Open a new terminal afterwards so the updated `PATH` takes effect, and check
+they are visible:
+
+```powershell
+cmake --version
+makensis /VERSION
+```
+
+The compiler toolchain (w64devkit) is downloaded and set up by the build script
+below, so there is nothing else to install.
 
 You'll also need the WinUSB driver for CANdle — see the driver setup steps in [Install candletool & mdgui](#install-candletool--mdgui) above.
 
@@ -162,13 +181,13 @@ Install [Homebrew](https://brew.sh) if you don't have it yet:
 
 On Apple Silicon, follow the "Next steps" printed by the installer to add `brew` to your `PATH` (or run `eval "$(/opt/homebrew/bin/brew shellenv)"` in the current shell).
 
-Then install CMake and libusb:
+Then install CMake, libusb and GLFW:
 
 ```bash
-brew install cmake libusb
+brew install cmake libusb glfw
 ```
 
-GLFW (needed by mdgui) is downloaded automatically during the CMake configure step if it isn't already installed, so an internet connection is required on the first build.
+GLFW is only needed for mdgui. To build without it, drop it and configure with `-DCANDLESDK_BUILD_MDGUI=OFF`.
 
 ### Build
 
@@ -207,6 +226,10 @@ Natively, from PowerShell:
 ```powershell
 ./launch/buildForWindows.bat
 ```
+
+> **Note:** on a machine without w64devkit, the first run downloads and extracts
+> it to `C:\w64devkit`, then exits without building. Run the script a second
+> time to produce the binaries and installers.
 
 Or cross-compile from Linux using Docker:
 

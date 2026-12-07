@@ -76,15 +76,16 @@ namespace mab
         POSITION_PID = 1, /*!< Position PID mode (cascade controllers) */
         VELOCITY_PID = 2, /*!< Velocity PID mode */
         RAW_TORQUE   = 3, /*!< Raw torque mode */
-        IMPEDANCE =
-            4, /*!< Impedance mode, uses Impedance controller similar to spring-damper system */
+        IMPEDANCE    = 4, /*!< Impedance mode, uses controller similar to spring-damper system */
         POSITION_PROFILE = 7, /*!< Position PID with trapezoidal profile (constant acceleration) */
         VELOCITY_PROFILE = 8, /*!< Velocity PID with trapezoidal profile (constant acceleration) */
+        POSITION_PID_DIRECT = 10,
     };
 
     /// @brief Modes of operation for the MD device cf. 0x6060 in the CANopen object dictionary
     enum ModesOfOperation : i8
     {
+        PositionPidDirect  = -4,
         Impedance          = -3,
         Service            = -2,
         Idle               = 0,
