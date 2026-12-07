@@ -40,7 +40,6 @@ set(CANDLETOOL_SOURCES
   src/md_cli.cpp
   src/md_update.cpp
   src/mdco_cli.cpp
-  src/mdco_cli.cpp
   src/cfg_map.cpp
   src/eds_selection.cpp
   src/mab_crc.cpp
