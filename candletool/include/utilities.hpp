@@ -90,6 +90,13 @@ namespace mab
     /// @brief Print the error summary of md info and mdco info
     void printStatusSummary(Logger& log, const DriveStatus_S& status);
 
+    /// @brief Bits of the homing status, 0x080F on MD and 0x2022:0B on MDCO
+    constexpr u32 HOMING_IN_PROGRESS_BIT = 1u << 30;
+    constexpr u32 HOMING_HOMED_BIT       = 1u << 31;
+
+    /// @brief Decode the homing status bitfield into a readable flag list
+    std::string homingStatusToString(u32 status);
+
     /// @brief this struct will be used to share information across CANdleTool
     struct CANdleToolCtx_S
     {

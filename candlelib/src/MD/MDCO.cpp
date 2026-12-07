@@ -18,6 +18,13 @@ namespace mab
     {
         constexpr u8 SDO_ABORT_RESPONSE = 0x80;
 
+        // CiA402 controlword (0x6040) and statusword (0x6041) bits used by homing mode
+        constexpr u16 CONTROLWORD_ENABLE_OPERATION = 0x000F;
+        constexpr u16 CONTROLWORD_HOMING_START     = 1 << 4;
+        constexpr u16 CONTROLWORD_HALT             = 1 << 8;
+        constexpr u16 STATUSWORD_HOMING_ATTAINED   = 1 << 12;
+        constexpr u16 STATUSWORD_HOMING_ERROR      = 1 << 13;
+
 
         /// @brief Human readable form of the CiA 301 SDO abort codes
         const char* sdoAbortReason(u32 code)
@@ -641,6 +648,140 @@ namespace mab
             return err;
         }
         return err;
+    }
+
+    MDCO::Error_t MDCO::setHomingMethod(HomingMethod method)
+    {
+        (*m_od)[0x6098] = (canopen_types::INTEGER8_t)method;
+        Error_t err     = writeSDO((*m_od)[0x6098]);
+        if (err != Error_t::OK)
+            m_log.error("Error setting Homing Method");
+        return err;
+    }
+
+    MDCO::Error_t MDCO::setHomingVelocity(float value /*rad/s*/)
+    {
+        double scale;
+        if (!md_objects::siUnitScale(*m_od, md_objects::SI_UNIT_VELOCITY, scale, m_log))
+            return Error_t::UNKNOWN_OBJECT;
+        return setHomingVelocityCO((u32)std::llround(value / scale));
+    }
+
+    // the drive runs a single search phase, both sub-entries carry the same speed
+    MDCO::Error_t MDCO::setHomingVelocityCO(u32 value)
+    {
+        (*m_od)[0x6099][0x1] = (canopen_types::UNSIGNED32_t)value;
+        Error_t err          = writeSDO((*m_od)[0x6099][0x1]);
+        if (err != Error_t::OK)
+        {
+            m_log.error("Error setting Homing Speeds");
+            return err;
+        }
+        (*m_od)[0x6099][0x2] = (canopen_types::UNSIGNED32_t)value;
+        err                  = writeSDO((*m_od)[0x6099][0x2]);
+        if (err != Error_t::OK)
+            m_log.error("Error setting Homing Speeds");
+        return err;
+    }
+
+    MDCO::Error_t MDCO::setHomingAcceleration(float value /*rad/s^2*/)
+    {
+        double scale;
+        if (!md_objects::siUnitScale(*m_od, md_objects::SI_UNIT_ACCELERATION, scale, m_log))
+            return Error_t::UNKNOWN_OBJECT;
+        return setHomingAccelerationCO((u32)std::llround(value / scale));
+    }
+
+    MDCO::Error_t MDCO::setHomingAccelerationCO(u32 value)
+    {
+        (*m_od)[0x609A] = (canopen_types::UNSIGNED32_t)value;
+        Error_t err     = writeSDO((*m_od)[0x609A]);
+        if (err != Error_t::OK)
+            m_log.error("Error setting Homing Acceleration");
+        return err;
+    }
+
+    // torque - normalized against the rated torque, 1.0 is 1000 permille, as 0x6071 uses
+    MDCO::Error_t MDCO::setHomingTorque(float torque)
+    {
+        EDSEntry* torqueEntry = md_objects::resolveObject(*m_od, md_objects::HOMING_TORQUE, m_log);
+        if (torqueEntry == nullptr)
+            return Error_t::UNKNOWN_OBJECT;
+
+        *torqueEntry = (canopen_types::UNSIGNED16_t)std::llround(torque * 1000.f);
+        Error_t err  = writeSDO(*torqueEntry);
+        if (err != Error_t::OK)
+            m_log.error("Error setting Homing Torque");
+        return err;
+    }
+
+    MDCO::Error_t MDCO::setHomingMaxTravel(float value /*rad*/)
+    {
+        double scale;
+        if (!md_objects::siUnitScale(*m_od, md_objects::SI_UNIT_POSITION, scale, m_log))
+            return Error_t::UNKNOWN_OBJECT;
+        return setHomingMaxTravelCO((u32)std::llround(value / scale));
+    }
+
+    MDCO::Error_t MDCO::setHomingMaxTravelCO(u32 value)
+    {
+        EDSEntry* travelEntry =
+            md_objects::resolveObject(*m_od, md_objects::HOMING_MAX_TRAVEL, m_log);
+        if (travelEntry == nullptr)
+            return Error_t::UNKNOWN_OBJECT;
+
+        *travelEntry = (canopen_types::UNSIGNED32_t)value;
+        Error_t err  = writeSDO(*travelEntry);
+        if (err != Error_t::OK)
+            m_log.error("Error setting Homing Max Travel");
+        return err;
+    }
+
+    // the search starts on a rising edge of the controlword start bit, so the cleared state is
+    // written first in case homing ran before
+    MDCO::Error_t MDCO::startHoming()
+    {
+        (*m_od)[0x6040] = (canopen_types::UNSIGNED16_t)CONTROLWORD_ENABLE_OPERATION;
+        Error_t err     = writeSDO((*m_od)[0x6040]);
+        if (err != Error_t::OK)
+        {
+            m_log.error("Error clearing the homing start bit!");
+            return err;
+        }
+        usleep(2'000);
+        (*m_od)[0x6040] =
+            (canopen_types::UNSIGNED16_t)(CONTROLWORD_ENABLE_OPERATION | CONTROLWORD_HOMING_START);
+        err = writeSDO((*m_od)[0x6040]);
+        if (err != Error_t::OK)
+            m_log.error("Error starting homing!");
+        return err;
+    }
+
+    MDCO::Error_t MDCO::abortHoming()
+    {
+        (*m_od)[0x6040] =
+            (canopen_types::UNSIGNED16_t)(CONTROLWORD_ENABLE_OPERATION | CONTROLWORD_HALT);
+        Error_t err = writeSDO((*m_od)[0x6040]);
+        if (err != Error_t::OK)
+            m_log.error("Error aborting homing!");
+        return err;
+    }
+
+    std::pair<MDCO::HomingState, MDCO::Error_t> MDCO::getHomingState()
+    {
+        Error_t err = readSDO((*m_od)[0x6041]);
+        if (err != Error_t::OK)
+        {
+            m_log.error("Error reading status word!");
+            return {HomingState::Error, err};
+        }
+
+        const u16 statusword = (canopen_types::UNSIGNED16_t)(*m_od)[0x6041];
+        if (statusword & STATUSWORD_HOMING_ERROR)
+            return {HomingState::Error, err};
+        if (statusword & STATUSWORD_HOMING_ATTAINED)
+            return {HomingState::Attained, err};
+        return {HomingState::InProgress, err};
     }
 
     std::pair<const std::unordered_map<MDStatus::EncoderStatusBits, MDStatus::StatusItem_S>,

@@ -37,35 +37,6 @@
 
 namespace mab
 {
-    constexpr u32 HOMING_IN_PROGRESS_BIT = 1u << 30;
-    constexpr u32 HOMING_HOMED_BIT       = 1u << 31;
-
-    /// @brief Decode the homing status register bitfield into a readable flag list
-    static std::string homingStatusToString(u32 status)
-    {
-        static const struct
-        {
-            u32         mask;
-            const char* name;
-        } FLAGS[] = {{1u << 0, "params invalid"},
-                     {1u << 1, "travel exceeded"},
-                     {1u << 2, "timeout"},
-                     {1u << 3, "aborted"},
-                     {HOMING_IN_PROGRESS_BIT, "in progress"},
-                     {HOMING_HOMED_BIT, "homed"}};
-
-        std::string result;
-        for (const auto& flag : FLAGS)
-        {
-            if (!(status & flag.mask))
-                continue;
-            if (!result.empty())
-                result += ", ";
-            result += flag.name;
-        }
-        return result.empty() ? "not homed" : result;
-    }
-
     /// @brief Run request LATENCY_SAMPLES times and log round trip time statistics
     /// (host -> USB -> CANdle -> CAN -> MD and back)
     template <typename F>

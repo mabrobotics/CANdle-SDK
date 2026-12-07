@@ -118,6 +118,46 @@ namespace mab
 
         Error_t setTargetTorque(float torque /*Nm*/);
 
+        /// @brief Homing methods of 0x6098 (homing method), all manufacturer specific: the drive
+        /// drives into a hard stop, the sign of the pair selects the search direction
+        enum class HomingMethod : i8
+        {
+            HardStopCW    = -1,
+            HardStopCCW   = -2,
+            TorquePushCW  = -3,
+            TorquePushCCW = -4,
+        };
+
+        /// @brief Homing progress as reported by 0x6041 (statusword) bits 12 and 13
+        enum class HomingState
+        {
+            InProgress,
+            Attained,
+            Error,
+        };
+
+        Error_t setHomingMethod(HomingMethod method);
+
+        Error_t setHomingVelocity(float velocity /*rad/s*/);
+        Error_t setHomingVelocityCO(u32 velocity /*0x60A9 units*/);
+
+        Error_t setHomingAcceleration(float acceleration /*rad/s^2*/);
+        Error_t setHomingAccelerationCO(u32 acceleration /*0x60AA units*/);
+
+        /// @brief Torque the drive takes as the hard stop, normalized: 1.0 is the rated torque
+        Error_t setHomingTorque(float torque);
+
+        Error_t setHomingMaxTravel(float maxTravel /*rad*/);
+        Error_t setHomingMaxTravelCO(u32 maxTravel /*0x60A8 units*/);
+
+        /// @brief Start the search, the drive must be in homing mode and operation enabled
+        Error_t startHoming();
+
+        /// @brief Abort a search in progress (0x6040 halt bit)
+        Error_t abortHoming();
+
+        std::pair<HomingState, Error_t> getHomingState();
+
         std::pair<const std::unordered_map<MDStatus::EncoderStatusBits, MDStatus::StatusItem_S>,
                   Error_t>
         getMainEncoderStatus();
