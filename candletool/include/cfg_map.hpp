@@ -103,6 +103,12 @@ namespace mab
 
     inline constexpr size_t CFG_MAP_SIZE = sizeof(CFG_MAP) / sizeof(CFG_MAP[0]);
 
+    /// @brief Whether the MD register only exists from firmware 3.1.0 on
+    inline bool cfgNeedsFw31(u16 mdReg)
+    {
+        return mdReg >= 0x070 && mdReg <= 0x074;  // homing parameters
+    }
+
     /// @brief Values of a .cfg file as written in it, indexed like CFG_MAP, empty when absent
     struct CfgValues_S
     {

@@ -650,10 +650,33 @@ namespace mab
         return err;
     }
 
+    // Homing objects only exist from md_1.5 on, an older dictionary is reported, not indexed
+    EDSEntry* MDCO::homingEntry(u16 index, u8 subIndex)
+    {
+        if (!m_od->hasEntry(index))
+        {
+            m_log.error("Object 0x%04X is missing, homing needs an md_1.5 or newer .eds", index);
+            return nullptr;
+        }
+        EDSEntry& obj = (*m_od)[index];
+        if (subIndex == 0)
+            return &obj;
+        if (!obj.hasSubEntry(subIndex))
+        {
+            m_log.error("Object 0x%04X:%02X is missing from the .eds", index, subIndex);
+            return nullptr;
+        }
+        return &obj[subIndex];
+    }
+
     MDCO::Error_t MDCO::setHomingMethod(HomingMethod method)
     {
-        (*m_od)[0x6098] = (canopen_types::INTEGER8_t)method;
-        Error_t err     = writeSDO((*m_od)[0x6098]);
+        EDSEntry* methodEntry = homingEntry(0x6098, 0);
+        if (methodEntry == nullptr)
+            return Error_t::UNKNOWN_OBJECT;
+
+        *methodEntry = (canopen_types::INTEGER8_t)method;
+        Error_t err  = writeSDO(*methodEntry);
         if (err != Error_t::OK)
             m_log.error("Error setting Homing Method");
         return err;
@@ -670,15 +693,20 @@ namespace mab
     // the drive runs a single search phase, both sub-entries carry the same speed
     MDCO::Error_t MDCO::setHomingVelocityCO(u32 value)
     {
-        (*m_od)[0x6099][0x1] = (canopen_types::UNSIGNED32_t)value;
-        Error_t err          = writeSDO((*m_od)[0x6099][0x1]);
+        EDSEntry* searchSwitch = homingEntry(0x6099, 0x01);
+        EDSEntry* searchZero   = homingEntry(0x6099, 0x02);
+        if (searchSwitch == nullptr || searchZero == nullptr)
+            return Error_t::UNKNOWN_OBJECT;
+
+        *searchSwitch = (canopen_types::UNSIGNED32_t)value;
+        Error_t err   = writeSDO(*searchSwitch);
         if (err != Error_t::OK)
         {
             m_log.error("Error setting Homing Speeds");
             return err;
         }
-        (*m_od)[0x6099][0x2] = (canopen_types::UNSIGNED32_t)value;
-        err                  = writeSDO((*m_od)[0x6099][0x2]);
+        *searchZero = (canopen_types::UNSIGNED32_t)value;
+        err         = writeSDO(*searchZero);
         if (err != Error_t::OK)
             m_log.error("Error setting Homing Speeds");
         return err;
@@ -694,8 +722,12 @@ namespace mab
 
     MDCO::Error_t MDCO::setHomingAccelerationCO(u32 value)
     {
-        (*m_od)[0x609A] = (canopen_types::UNSIGNED32_t)value;
-        Error_t err     = writeSDO((*m_od)[0x609A]);
+        EDSEntry* accelerationEntry = homingEntry(0x609A, 0);
+        if (accelerationEntry == nullptr)
+            return Error_t::UNKNOWN_OBJECT;
+
+        *accelerationEntry = (canopen_types::UNSIGNED32_t)value;
+        Error_t err        = writeSDO(*accelerationEntry);
         if (err != Error_t::OK)
             m_log.error("Error setting Homing Acceleration");
         return err;

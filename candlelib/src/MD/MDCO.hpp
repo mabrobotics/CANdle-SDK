@@ -239,6 +239,9 @@ namespace mab
         /// @brief Send an NMT command (CiA301: COB-ID 0x000, DLC 2) to this node
         Error_t sendNMT(u8 command) const;
 
+        /// @brief Entry of a homing object, nullptr when the .eds predates md_1.5
+        EDSEntry* homingEntry(u16 index, u8 subIndex);
+
         inline std::pair<std::vector<u8>, mab::candleTypes::Error_t> transferCanOpenFrame(
             i16 Id, std::vector<u8> frameToSend, size_t responseSize) const
         {
