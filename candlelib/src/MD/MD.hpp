@@ -363,16 +363,24 @@ namespace mab
             frame.reserve(frame.size() + payload.size());
             for (auto byte : payload)
                 frame.push_back(byte);
-            auto        readRegResult = transferCanFrame(frame, frame.size());
-            MdFrameId_E frameId       = (MdFrameId_E)readRegResult.first.at(0);
-            if (readRegResult.second != candleTypes::Error_t::OK)
+            auto readRegResult = transferCanFrame(frame, frame.size());
+            // A drive that did not answer leaves no response, so it is checked before it is read
+            if (readRegResult.second != candleTypes::Error_t::OK || readRegResult.first.empty())
             {
                 m_log.error("Error while reading register!");
                 return std::pair<Error_t, MdRegisterAccessErrorCode>(
                     Error_t::TRANSFER_FAILED, MdRegisterAccessErrorCode::NONE);
             }
-            else if (frameId == MdFrameId_E::RESPONSE_ERROR)
+            MdFrameId_E frameId = (MdFrameId_E)readRegResult.first.at(0);
+            if (frameId == MdFrameId_E::RESPONSE_ERROR)
             {
+                // the error frame is 4 bytes: id, code, then the register address
+                if (readRegResult.first.size() < 4)
+                {
+                    m_log.error("Truncated register error response!");
+                    return std::pair<Error_t, MdRegisterAccessErrorCode>(
+                        Error_t::TRANSFER_FAILED, MdRegisterAccessErrorCode::NONE);
+                }
                 // communication ok, but there was problem with parsing/data format/handing
                 mab::MdRegisterAccessErrorCode code =
                     (mab::MdRegisterAccessErrorCode)readRegResult.first.at(1);
@@ -539,6 +547,12 @@ namespace mab
             for (auto byte : payload)
                 frame.push_back(byte);
             auto readRegResult = transferCanFrame(frame, frame.size());
+            // A drive that did not answer leaves no response, so it is checked before it is read
+            if (readRegResult.second != candleTypes::Error_t::OK || readRegResult.first.empty())
+            {
+                m_log.error("Error while writing register!");
+                return Error_t::TRANSFER_FAILED;
+            }
 
             MdFrameId_E frameId = (MdFrameId_E)readRegResult.first.at(0);
 
@@ -546,6 +560,12 @@ namespace mab
                 return Error_t::OK;  // TODO: Possible do smth with received data?
             else if (frameId == MdFrameId_E::RESPONSE_ERROR)
             {
+                // the error frame is 4 bytes: id, code, then the register address
+                if (readRegResult.first.size() < 4)
+                {
+                    m_log.error("Truncated register error response!");
+                    return Error_t::TRANSFER_FAILED;
+                }
                 // communication ok, but there was problem with parsing/data format/handing
                 mab::MdRegisterAccessErrorCode code =
                     (mab::MdRegisterAccessErrorCode)readRegResult.first.at(1);
