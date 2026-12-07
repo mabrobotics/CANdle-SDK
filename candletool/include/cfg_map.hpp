@@ -22,6 +22,7 @@ namespace mab
         CFG_NORMAL    = 0,       // missing value is replaced by the default
         CFG_CRITICAL  = 1 << 0,  // missing value stops the upload
         CFG_SKIP_ZERO = 1 << 1,  // 0 means not set, nothing is written to the drive
+        CFG_OPTIONAL  = 1 << 2,  // a missing value is not reported, nothing is written
     };
 
     struct CfgMap_S
@@ -90,6 +91,13 @@ namespace mab
         {"hardware",        "shunt resistance",                0x700,  0,       0x00,   CFG_NORMAL,    nullptr},
         {"GPIO",            "mode",                            0x160,  0x2024,  0x01,   CFG_NORMAL,    "OFF"},
         {"sensors",         "torque",                          0x200,  0x2003,  0x01,   CFG_NORMAL,    "OFF"},
+        // homing is configured only on drives that need it, the whole section may be absent.
+        // MDCO folds mode and direction into the single homing method of 0x6098
+        {"homing",          "mode",                            0x070,  0x6098,  0x00,   CFG_OPTIONAL,  nullptr},
+        {"homing",          "direction",                       0x074,  0,       0x00,   CFG_OPTIONAL,  nullptr},
+        {"homing",          "max travel",                      0x071,  0x2013,  0x02,   CFG_OPTIONAL,  nullptr},
+        {"homing",          "velocity",                        0x072,  0x6099,  0x01,   CFG_OPTIONAL,  nullptr},
+        {"homing",          "torque",                          0x073,  0x2013,  0x01,   CFG_OPTIONAL,  nullptr},
     };
     // clang-format on
 

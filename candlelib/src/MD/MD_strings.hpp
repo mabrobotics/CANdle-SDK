@@ -142,8 +142,13 @@ namespace mab
     {
         static inline const std::map<u32, std::string_view> fromNumericMap{
             {0, "DISABLED"}, {1, "TORQUE"}, {2, "TORQUE_PUSH"}};
-        static inline const std::map<std::string_view, u32> toNumericMap{
-            {"DISABLED", 0}, {"TORQUE", 1}, {"TORQUE_PUSH", 2}};
+        // OFF and NONE are how older .cfg files spell it, HARD_STOP is the firmware's name
+        static inline const std::map<std::string_view, u32> toNumericMap{{"DISABLED", 0},
+                                                                        {"OFF", 0},
+                                                                        {"NONE", 0},
+                                                                        {"TORQUE", 1},
+                                                                        {"HARD_STOP", 1},
+                                                                        {"TORQUE_PUSH", 2}};
 
         static std::optional<u32> toNumeric(const std::string_view val)
         {
