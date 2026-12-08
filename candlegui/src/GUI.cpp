@@ -10,7 +10,8 @@ GraphicInterface::GraphicInterface(std::shared_ptr<commonMemory_S> commonMemory,
       m_io(io),
       m_monitorWindow(commonMemory, io),
       m_testScriptWindow(commonMemory, io),
-      m_busActuatorWindow(commonMemory, io)
+      m_busActuatorWindow(commonMemory, io),
+      m_diagnosticsWindow(commonMemory, io)
 {
 }
 
@@ -125,17 +126,20 @@ void GraphicInterface::loop()
 
                     switch (currentPage)
                     {
-                        case TUNING:
+                        case SelectedPage_E::TUNING:
                             drawTuningMenu();
                             break;
-                        case MONITOR:
+                        case SelectedPage_E::MONITOR:
                             m_monitorWindow.drawMonitorMenu();
                             break;
-                        case TEST_SCRIPT:
+                        case SelectedPage_E::TEST_SCRIPT:
                             m_testScriptWindow.drawTestScriptMenu();
                             break;
-                        case BUS_INFO:
+                        case SelectedPage_E::BUS_INFO:
                             m_busActuatorWindow.drawBusActuatorMenu();
+                            break;
+                        case SelectedPage_E::DIAGNOSTICS:
+                            m_diagnosticsWindow.drawDiagnosticsMenu();
                             break;
                         default:
                             drawTuningMenu();
@@ -150,17 +154,20 @@ void GraphicInterface::loop()
 
                     switch (currentPage)
                     {
-                        case TUNING:
+                        case SelectedPage_E::TUNING:
                             drawTuningMenu();
                             break;
-                        case MONITOR:
+                        case SelectedPage_E::MONITOR:
                             m_monitorWindow.drawMonitorMenu();
                             break;
-                        case TEST_SCRIPT:
+                        case SelectedPage_E::TEST_SCRIPT:
                             m_testScriptWindow.drawTestScriptMenu();
                             break;
-                        case BUS_INFO:
+                        case SelectedPage_E::BUS_INFO:
                             m_busActuatorWindow.drawBusActuatorMenu();
+                            break;
+                        case SelectedPage_E::DIAGNOSTICS:
+                            m_diagnosticsWindow.drawDiagnosticsMenu();
                             break;
                         default:
                             drawTuningMenu();
@@ -213,9 +220,10 @@ void GraphicInterface::drawMenuTopBar()
         float spacing    = ImGui::GetStyle().ItemSpacing.x;
 
         const bool discoverOngoing =
-            m_data->discoverOngoing && ((currentPage == MONITOR) || (currentPage == TEST_SCRIPT));
-        const bool showRecording    = (currentPage == TUNING);
-        const bool showCandleStatus = (currentPage != BUS_INFO);
+            m_data->discoverOngoing && ((currentPage == SelectedPage_E::MONITOR) ||
+                                        (currentPage == SelectedPage_E::TEST_SCRIPT));
+        const bool showRecording    = (currentPage == SelectedPage_E::TUNING);
+        const bool showCandleStatus = (currentPage != SelectedPage_E::BUS_INFO);
 
         if (discoverOngoing)
             rightWidth += discoverOngoingWidth + spacing;
@@ -226,23 +234,28 @@ void GraphicInterface::drawMenuTopBar()
 
         if (ImGui::BeginChild("TopLeft", ImVec2(-rightWidth, 0.0f), ImGuiChildFlags_None))
         {
-            GuiStyle::buttonSelectStyle(currentPage == TUNING);
+            GuiStyle::buttonSelectStyle(currentPage == SelectedPage_E::TUNING);
             drawTuningButton();
             GuiStyle::endButtonSelectStyle();
-            ImGui::SameLine();
 
-            GuiStyle::buttonSelectStyle(currentPage == MONITOR);
+            ImGui::SameLine();
+            GuiStyle::buttonSelectStyle(currentPage == SelectedPage_E::MONITOR);
             drawMonitorButton();
             GuiStyle::endButtonSelectStyle();
-            ImGui::SameLine();
 
-            GuiStyle::buttonSelectStyle(currentPage == TEST_SCRIPT);
+            ImGui::SameLine();
+            GuiStyle::buttonSelectStyle(currentPage == SelectedPage_E::TEST_SCRIPT);
             drawTestScriptButton();
             GuiStyle::endButtonSelectStyle();
 
             ImGui::SameLine();
-            GuiStyle::buttonSelectStyle(currentPage == BUS_INFO);
+            GuiStyle::buttonSelectStyle(currentPage == SelectedPage_E::BUS_INFO);
             drawBusInfoButton();
+            GuiStyle::endButtonSelectStyle();
+
+            ImGui::SameLine();
+            GuiStyle::buttonSelectStyle(currentPage == SelectedPage_E::DIAGNOSTICS);
+            drawDiagnosticsButton();
             GuiStyle::endButtonSelectStyle();
         }
         ImGui::EndChild();
@@ -938,7 +951,7 @@ void GraphicInterface::drawTuningButton()
 
     if (ImGui::Button("Tuning", tableSize))
     {
-        currentPage = TUNING;
+        currentPage = SelectedPage_E::TUNING;
     }
 }
 
@@ -948,7 +961,7 @@ void GraphicInterface::drawMonitorButton()
 
     if (ImGui::Button("Monitor", tableSize))
     {
-        currentPage = MONITOR;
+        currentPage = SelectedPage_E::MONITOR;
     }
 }
 
@@ -958,7 +971,7 @@ void GraphicInterface::drawTestScriptButton()
 
     if (ImGui::Button("Test Script", tableSize))
     {
-        currentPage = TEST_SCRIPT;
+        currentPage = SelectedPage_E::TEST_SCRIPT;
     }
 }
 
@@ -968,7 +981,17 @@ void GraphicInterface::drawBusInfoButton()
 
     if (ImGui::Button("Bus & Actuators", tableSize))
     {
-        currentPage = BUS_INFO;
+        currentPage = SelectedPage_E::BUS_INFO;
+    }
+}
+
+void GraphicInterface::drawDiagnosticsButton()
+{
+    ImVec2 tableSize = ImVec2(0, GuiStyle::largeButtonHeight);
+
+    if (ImGui::Button("Diagnostics", tableSize))
+    {
+        currentPage = SelectedPage_E::DIAGNOSTICS;
     }
 }
 

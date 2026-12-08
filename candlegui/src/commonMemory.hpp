@@ -139,6 +139,22 @@ struct Task_S
     std::chrono::steady_clock::time_point forNSecondsLoopStart;
 };
 
+struct Diagnostics_S
+{
+    // Firmware
+    mab::version_ut fwVersion  = {{0, 0, 0, 0}};
+    std::string     commitHash = "NONE";
+    std::string     buildDate  = "Unknown";
+
+    // Driver
+    bool        legacyDriver    = false;
+    std::string driverType      = "Unknown";
+    std::string batch           = "NONE";
+    std::string manufactured    = "NONE";
+    float       shuntResistance = 0.0f;
+    std::string gpioModeON      = "OFF";
+};
+
 struct commonMemory_S
 {
     enum class busType_E
@@ -252,8 +268,12 @@ struct commonMemory_S
     std::atomic<mab::MdMode_E> currentMode{mab::MdMode_E::IDLE};
     std::vector<MDStatus_S>    mdStatus;
     std::vector<MDGroup_S>     MDGroups;
-    mab::canId_t               chosenID = 0;
+    mab::canId_t               chosenID                 = 0;
+    mab::canId_t               selectedMDForDiagnostics = 0;
     mab::CANdleDatarate_E      candleDatarate;
+
+    // Diagnostics
+    Diagnostics_S diagnostics_S;
 
     // Logging CLI
     std::shared_ptr<LogBuffer> loggerCli = std::make_shared<LogBuffer>();
@@ -270,6 +290,7 @@ struct commonMemory_S
 
     std::atomic<bool> buttonDiscoverMdPressed{false};
     std::atomic<bool> buttonSelectMdPressed{false};
+    std::atomic<bool> buttonSelectMDForDiagnosticsPressed{false};
     std::atomic<bool> buttonManualTestPressed{false};
     std::atomic<bool> buttonAutomaticTestPressed{false};
     std::atomic<bool> buttonClearErrorsPressed{false};

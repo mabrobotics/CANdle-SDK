@@ -78,6 +78,7 @@ class HardwareThread
 
     mab::MD* findMD(mab::canId_t id);
     void     testMD(mab::MD& md);
+    void     getDiagnostics(mab::canId_t id);
     void     checkConnectionStatus(mab::MD& md, mab::canId_t chosenID);
     void     checkQuickStatus(mab::MD& md);
     void     downloadParameters(mab::MD& md);
@@ -85,6 +86,13 @@ class HardwareThread
     void updateVelParameters();
     void updatePosParameters();
     void updateImpParameters();
+
+    bool isVersionAtLeast(mab::version_ut fwVersion, int major, int minor, int rev)
+    {
+        if (fwVersion.s.major < major || fwVersion.s.minor < minor || fwVersion.s.revision < rev)
+            return false;
+        return true;
+    }
 
     const char* errorToString(mab::candleTypes::Error_t error);
 };

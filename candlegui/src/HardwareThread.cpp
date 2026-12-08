@@ -111,6 +111,78 @@ void HardwareThread::testMD(mab::MD& md)
     }
 }
 
+void HardwareThread::getDiagnostics(mab::canId_t id)
+{
+    mab::MD* md = findMD(id);
+    if (md == nullptr)
+        return;
+
+    mab::MDRegisters_S readableRegisters;
+
+    bool readFailed = false;
+
+    md->setLogLevel(Logger::LogLevel_E::SILENT);
+    auto readReadableRegs = [&](auto& reg)
+    {
+        if (reg.m_accessLevel == mab::RegisterAccessLevel_E::WO)
+            return;
+
+        auto result = md->readRegisterWithExtResponse(reg);
+        if (result.first == mab::MD::Error_t::TRANSFER_FAILED)
+            readFailed = true;
+    };
+
+    readableRegisters.forEachRegister(readReadableRegs);
+    md->setLogLevel(Logger::LogLevel_E::ERROR_);
+
+    std::string date =
+        mab::MDBuildDateValue_S::toReadable(readableRegisters.buildDate.value).value_or("Unknown");
+    std::string legacy =
+        mab::MDLegacyHwVersion_S::toReadable(readableRegisters.legacyHardwareVersion.value)
+            .value_or("Unknown");
+    std::string gpioMode = mab::MDUserGpioConfigurationValue_S::toReadable(
+                               readableRegisters.userGpioConfiguration.value)
+                               .value_or("OFF");
+
+    std::lock_guard<std::mutex> lock(m_data->mtx);
+
+    m_data->diagnostics_S.fwVersion.i = readableRegisters.firmwareVersion.value;
+    m_data->diagnostics_S.commitHash  = readableRegisters.commitHash.value;
+    m_data->diagnostics_S.buildDate   = date;
+
+    if (isVersionAtLeast(m_data->diagnostics_S.fwVersion, 3, 0, 0))
+    {
+        std::string rev =
+            mab::MDDeviceRev_S::toReadable(readableRegisters.hardwareRev.value).value_or("Unknown");
+
+        m_data->diagnostics_S.legacyDriver = false;
+
+        m_data->diagnostics_S.driverType =
+            std::string(
+                mab::deviceTypeToCstring((mab::deviceType_E)readableRegisters.hardwareType.value)) +
+            "_" + rev + "_" + legacy;
+
+        m_data->diagnostics_S.batch = readableRegisters.productionBatch.value;
+
+        std::string manufactured = readableRegisters.productionDate.value;
+        if (manufactured.size() >= 6)
+            manufactured.insert(4, ".").insert(2, ".");
+        else
+            manufactured = "NONE";
+        m_data->diagnostics_S.manufactured = manufactured;
+    }
+    else
+    {
+        m_data->diagnostics_S.legacyDriver = true;
+        m_data->diagnostics_S.driverType   = legacy;
+        m_data->diagnostics_S.batch        = "NONE";
+        m_data->diagnostics_S.manufactured = "NONE";
+    }
+
+    m_data->diagnostics_S.shuntResistance = readableRegisters.shuntResistance.value * 1000.f;
+    m_data->diagnostics_S.gpioModeON      = gpioMode;
+}
+
 void HardwareThread::checkConnectionStatus(mab::MD& md, mab::canId_t chosenID)
 {
     bool selectedMD      = m_data->selectedMD;
@@ -636,9 +708,11 @@ void HardwareThread::candleLoop(std::atomic<bool>& isRunning)
         bool selectedMD  = m_data->selectedMD.load();
         if (!selectedMD)
             m_data->errorOccurred = false;
-        bool updateParametersTest     = m_data->updateParametersTest.exchange(false);
-        bool buttonDiscoverMdPressed  = m_data->buttonDiscoverMdPressed.exchange(false);
-        bool buttonSelectMdPressed    = m_data->buttonSelectMdPressed.exchange(false);
+        bool updateParametersTest    = m_data->updateParametersTest.exchange(false);
+        bool buttonDiscoverMdPressed = m_data->buttonDiscoverMdPressed.exchange(false);
+        bool buttonSelectMdPressed   = m_data->buttonSelectMdPressed.exchange(false);
+        bool buttonSelectMDForDiagnosticsPressed =
+            m_data->buttonSelectMDForDiagnosticsPressed.exchange(false);
         bool buttonClearErrorsPressed = m_data->buttonClearErrorsPressed.exchange(false);
         bool buttonSavePressed        = m_data->buttonSavePressed.exchange(false);
 
@@ -843,6 +917,11 @@ void HardwareThread::candleLoop(std::atomic<bool>& isRunning)
 
             if (scriptRunning)
                 updateScript();
+
+            if (buttonSelectMDForDiagnosticsPressed)
+            {
+                getDiagnostics(m_data->selectedMDForDiagnostics);
+            }
 
             if (refreshStatus)
                 mdStatusLocal.clear();

@@ -11,6 +11,7 @@
 #include "MonitorMenu.hpp"
 #include "TestScript.hpp"
 #include "BusActuatorsMenu.hpp"
+#include "Diagnostics.hpp"
 
 class GraphicInterface
 {
@@ -27,7 +28,8 @@ class GraphicInterface
         TUNING      = 0,
         MONITOR     = 1,
         TEST_SCRIPT = 2,
-        BUS_INFO    = 3
+        BUS_INFO    = 3,
+        DIAGNOSTICS = 4
     };
     SelectedPage_E currentPage = TUNING;
 
@@ -39,6 +41,7 @@ class GraphicInterface
     MonitorMenu     m_monitorWindow;
     TestScript      m_testScriptWindow;
     BusActuatorMenu m_busActuatorWindow;
+    Diagnostics     m_diagnosticsWindow;
 
     std::vector<MDStatus_S> guiMDStatus;
 
@@ -142,12 +145,13 @@ class GraphicInterface
     void drawDiscoverOngoingMenu();
 
     void drawTuningMenu();
-    void drawMonitorButton();
-    void drawBusInfoButton();
-    void drawTestScriptButton();
 
     // Buttons
     void drawTuningButton();
+    void drawMonitorButton();
+    void drawTestScriptButton();
+    void drawBusInfoButton();
+    void drawDiagnosticsButton();
 
     void drawTestManualButton();
     void drawTestEndButton();

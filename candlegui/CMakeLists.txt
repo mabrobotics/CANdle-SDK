@@ -57,6 +57,7 @@ set(CANDLEGUI_SOURCES
     src/MonitorMenu.cpp
     src/TestScript.cpp
     src/BusActuatorsMenu.cpp
+    src/Diagnostics.cpp
     src/HardwareThread.cpp
     src/LogCapture.cpp
     src/Recorder.cpp
