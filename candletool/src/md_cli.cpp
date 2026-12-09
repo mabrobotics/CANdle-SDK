@@ -91,6 +91,65 @@ namespace mab
                  p99 > 0 ? 1'000.0 / p99 : 0.0);
     }
 
+    static bool waitForRoutineWithReset(MD* md, Logger& log, f32 nominalTime)
+    {
+        constexpr u32 ROUTINE_BIT = 1u << (u32)MDStatus::MiscStatusBits::WarnRoutineInProgress;
+        constexpr f32 MAX_WAIT    = 120.f;  // s, guards against a stuck flag
+        constexpr f32 RESET_WAIT  = 3.f;    // s, for the drive to go down after the routine
+        constexpr f32 BOOT_WAIT   = 15.f;   // s, for the drive to come back up
+        constexpr f32 dt          = 0.25f;
+
+        auto& regs        = md->m_mdRegisters;
+        auto  readOk      = [&]() { return md->readRegister(regs.miscStatus) == MD::Error_t::OK; };
+        bool  seenRunning = false;
+        bool  running     = false;
+
+        // the drive reboots after the routine, failed reads are expected -> mute them
+        md->setLogLevel(Logger::LogLevel_E::SILENT);
+
+        // 1. run the routine out
+        f32 t = 0.f;
+        for (; t < MAX_WAIT; t += dt)
+        {
+            if (t >= nominalTime && !running)
+                break;
+            log.progress(fminf(t / nominalTime, 0.99f));
+            usleep(dt * 1'000'000);
+            if (!readOk())
+                break;  // drive already going down
+            running = regs.miscStatus.value & ROUTINE_BIT;
+            if (running)
+                seenRunning = true;
+            else if (seenRunning)
+                break;  // routine finished
+        }
+
+        // 2. wait for the save & reset to take the drive down
+        bool down = false;
+        for (f32 w = 0.f; w < RESET_WAIT && !down; w += dt)
+        {
+            down = !readOk();
+            if (!down)
+                usleep(dt * 1'000'000);
+        }
+
+        // 3. wait for the drive to boot and answer again
+        bool up = !down;
+        for (f32 w = 0.f; w < BOOT_WAIT && !up; w += dt)
+        {
+            usleep(dt * 1'000'000);
+            up = readOk() && readOk();
+        }
+
+        md->setLogLevel(std::nullopt);
+        log.progress(1.0f);
+        if (t >= MAX_WAIT)
+            log.warn("Routine still in progress after %.0f s", MAX_WAIT);
+        else if (!up)
+            log.warn("Drive did not come back after the routine within %.0f s", BOOT_WAIT);
+        return down;
+    }
+
     /// @brief Measure round trip time of 1 and 4 register reads, and 1 and 4 register
     /// write + read cycles, the last one also with async API. Each sample sends the request to
     /// every drive, so with multiple drives the result is a full bus cycle. Blocking API waits for
@@ -439,52 +498,6 @@ namespace mab
                 if (isVersionAtLeast(getMdFirmwareVersion(*md), 3, 0, 0))
                     calibrationTime = 16;
 
-                // Wait up to calibrationTime, finish early once the "routine in progress" flag
-                // has been seen and then cleared (older firmware never sets it -> full wait).
-                // On success the drive then saves and resets: wait until it answers again,
-                // no failed read within RESET_GRACE after the routine means no reset.
-                // If the routine is still running at calibrationTime, keep waiting up to MAX_WAIT.
-                auto waitForCalibration = [&](f32 calibrationTime)
-                {
-                    constexpr u32 ROUTINE_BIT =
-                        1u << (u32)MDStatus::MiscStatusBits::WarnRoutineInProgress;
-                    constexpr f32 RESET_GRACE = 1.0f;    // s
-                    constexpr f32 MAX_WAIT    = 120.0f;  // s, guards against a stuck flag
-                    bool          seenRunning = false;
-                    bool          running     = false;
-                    bool          seenReset   = false;
-                    f32           doneAt      = -1.f;
-                    f32           dt          = 0.25;
-                    // drive resets after calibration, failed reads are expected -> mute them
-                    md->setLogLevel(Logger::LogLevel_E::SILENT);
-                    for (f32 t = 0.; t < MAX_WAIT; t += dt)
-                    {
-                        bool busy = running || doneAt >= 0.f;
-                        if (t >= calibrationTime && !busy)
-                            break;
-                        m_logger.progress(fminf(t / (f32)calibrationTime, 0.99f));
-                        usleep(dt * 1'000'000);
-                        bool ok = md->readRegister(registers.miscStatus) == MD::Error_t::OK;
-                        if (doneAt >= 0.f)
-                        {
-                            if (!ok)
-                                seenReset = true;
-                            else if (seenReset || t - doneAt >= RESET_GRACE)
-                                break;
-                            continue;
-                        }
-                        if (!ok)
-                            continue;
-                        running = registers.miscStatus.value & ROUTINE_BIT;
-                        if (running)
-                            seenRunning = true;
-                        else if (seenRunning)
-                            doneAt = t;
-                    }
-                    md->setLogLevel(std::nullopt);
-                    m_logger.progress(1.0f);  // Ensure progress is at 100%
-                };
-
                 if (doOnMainEncoder)
                 {
                     m_logger.info("Starting main encoder calibration...");
@@ -492,7 +505,7 @@ namespace mab
                     if (md->writeRegister(registers.runCalibrateCmd) != MD::Error_t::OK)
                         m_logger.error("Main encoder calibration failed!");
 
-                    waitForCalibration(calibrationTime);
+                    waitForRoutineWithReset(md.get(), m_logger, calibrationTime);
 
                     // Check if main encoder calibration was successful
                     auto mainEncoderStatus = md->getMainEncoderStatus();
@@ -535,7 +548,7 @@ namespace mab
                     constexpr f32 heuristicAuxTimeScale = 0.068f;
                     f32 auxCalibrationTime = (1.f / registers.motorGearRatio.value) *
                                              registers.motorPolePairs.value * heuristicAuxTimeScale;
-                    waitForCalibration(fmaxf(12.f, auxCalibrationTime));
+                    waitForRoutineWithReset(md.get(), m_logger, fmaxf(12.f, auxCalibrationTime));
 
                     // Check if aux encoder calibration was successful
                     auto auxEncoderStatus = md->getOutputEncoderStatus();
@@ -1526,27 +1539,10 @@ namespace mab
                     md->writeRegister(md->m_mdRegisters.runTestAuxEncoderCmd);
                 }
 
-                // Wait testTime, then keep waiting while the "routine in progress" flag is set
-                constexpr u32 ROUTINE_BIT = 1u
-                                            << (u32)MDStatus::MiscStatusBits::WarnRoutineInProgress;
-                f32           testTime    = 12;
-                f32           maxWait     = 60;
-                f32           dt          = 0.25;
-                f32           t           = 0.f;
-                for (; t < maxWait; t += dt)
-                {
-                    m_logger.progress(t < testTime ? t / testTime : 1.f);
-                    usleep(dt * 1'000'000);
-                    if (t < testTime)
-                        continue;
-                    if (md->readRegister(regs.miscStatus) != MD::Error_t::OK ||
-                        !(regs.miscStatus.value & ROUTINE_BIT))
-                        break;
-                }
-                m_logger.progress(1.);
-                if (t >= maxWait)
-                    m_logger.warn("Encoder test still in progress after %.0f s", maxWait);
-                md->disable();
+                bool down = waitForRoutineWithReset(md.get(), m_logger, 12.f);
+
+                if (!down)  // after a reset the drive is already disabled
+                    md->disable();
                 if (testMain)
                     md->readRegisters(regs.calMainEncoderMaxE, regs.calMainEncoderStdDev);
                 else
