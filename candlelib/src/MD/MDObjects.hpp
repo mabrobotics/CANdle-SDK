@@ -141,6 +141,21 @@ namespace mab
             .index = 0x2012, .label = "impedance PD controller", .aliases = {
                 "Impedance PD Controller"}};
 
+        // Homing parameters CiA402 has no object for, md_1.4 and later
+        inline constexpr std::array<std::string_view, 2> HOMING_PARAMS_NAMES{"Homing Parameters"};
+
+        inline constexpr ObjectRef HOMING_TORQUE{.index         = 0x2013,
+                                                 .subIndex      = u8{0x01},
+                                                 .label         = "homing torque",
+                                                 .aliases       = {"Homing Torque"},
+                                                 .parentAliases = HOMING_PARAMS_NAMES};
+
+        inline constexpr ObjectRef HOMING_MAX_TRAVEL{.index         = 0x2013,
+                                                     .subIndex      = u8{0x02},
+                                                     .label         = "homing max travel",
+                                                     .aliases       = {"Homing Max Travel"},
+                                                     .parentAliases = HOMING_PARAMS_NAMES};
+
         // Status record, 0x2022 in md_1.2, was 0x2004 "System Status" in MDv1.0.0
         inline constexpr ObjectRef MAIN_ENCODER_STATUS{.index    = 0x2022,
                                                        .subIndex = u8{0x02},
@@ -187,6 +202,13 @@ namespace mab
                                                  .subIndex = u8{0x0A},
                                                  .label    = "config status",
                                                  .aliases  = {"Config Status"}};
+
+
+        // md_1.5 and later, the drive has no homing status before that
+        inline constexpr ObjectRef HOMING_STATUS{.index    = 0x2022,
+                                                 .subIndex = u8{0x0B},
+                                                 .label    = "homing status",
+                                                 .aliases  = {"Homing Status"}};
 
         // Command record, 0x2023 in md_1.2, was 0x2003 "System Command" in MDv1.0.0
         inline constexpr ObjectRef CMD_RESET_CONTROLLER{.index    = 0x2023,

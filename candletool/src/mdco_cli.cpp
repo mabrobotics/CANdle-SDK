@@ -72,11 +72,11 @@ namespace
                 .parameterName   = md_objects::addressToString(index, subIndex),
                 .objectType      = EDSEntry::ObjectType_E::VALUE,
                 .storageLocation = EDSEntry::StorageLocation_E::RAM,
-                .edsValueMeta    = EDSEntry::EDSValueMetaData{.dataType   = type.type,
-                                                              .accessType =
-                                                                  EDSEntry::AccessRights_E::READ_ONLY,
-                                                              .PDOMapping      = false,
-                                                              .defaultValueStr = "0"},
+                .edsValueMeta =
+                    EDSEntry::EDSValueMetaData{.dataType   = type.type,
+                                               .accessType = EDSEntry::AccessRights_E::READ_ONLY,
+                                               .PDOMapping = false,
+                                               .defaultValueStr = "0"},
                 .edsContainerMeta = std::nullopt});
         }
         return nullptr;
@@ -837,9 +837,9 @@ MdcoCli::MdcoCli(CLI::App& rootCli, CANdleToolCtx_S ctx) : m_rootCli(rootCli), m
             // been seen and then cleared (firmware without the flag -> full wait)
             constexpr f32 calibrationTime = 25;  // seconds
             constexpr u32 ROUTINE_BIT = 1u << (u32)MDStatus::MiscStatusBits::WarnRoutineInProgress;
-            EDSEntry*     miscStatus  = md_objects::resolveObject(*od, md_objects::MISC_STATUS, m_log);
-            bool          seenRunning = false;
-            f32           dt          = 0.25;
+            EDSEntry* miscStatus  = md_objects::resolveObject(*od, md_objects::MISC_STATUS, m_log);
+            bool      seenRunning = false;
+            f32       dt          = 0.25;
             // drive resets after calibration, failed reads are expected -> mute them
             mdco->setLogLevel(Logger::LogLevel_E::SILENT);
             for (f32 t = 0.; t < calibrationTime; t += dt)
@@ -857,9 +857,10 @@ MdcoCli::MdcoCli(CLI::App& rootCli, CANdleToolCtx_S ctx) : m_rootCli(rootCli), m
             mdco->setLogLevel(std::nullopt);
             m_log.progress(1.0f);
 
-            auto encoderStatus = *calibrationOptions.calibrationOfEncoder == std::string_view("main")
-                                     ? mdco->getMainEncoderStatus()
-                                     : mdco->getOutputEncoderStatus();
+            auto encoderStatus =
+                *calibrationOptions.calibrationOfEncoder == std::string_view("main")
+                    ? mdco->getMainEncoderStatus()
+                    : mdco->getOutputEncoderStatus();
             if (encoderStatus.second != MDCO::Error_t::OK)
                 return m_log.error("Could not get calibration status from MD!");
             if (encoderStatus.first.at(MDStatus::EncoderStatusBits::ErrorCalibration).isSet())
@@ -959,6 +960,15 @@ MdcoCli::MdcoCli(CLI::App& rootCli, CANdleToolCtx_S ctx) : m_rootCli(rootCli), m
                                 .misc          = readStatus(md_objects::MISC_STATUS),
                                 .config        = readStatus(md_objects::CONFIG_STATUS),
                                 .hasAuxEncoder = readStatus(md_objects::AUX_ENCODER_TYPE) != 0});
+
+            EDSEntry* homingStatus =
+                md_objects::resolveObject(*od, md_objects::HOMING_STATUS, m_log);
+            if (homingStatus != nullptr && mdco->readSDO(*homingStatus) == MDCO::Error_t::OK)
+            {
+                u32 raw = (u32)std::strtoul(homingStatus->getAsString().c_str(), nullptr, 0);
+                m_log << "- homing status: \t\t0x" << std::hex << raw << std::dec << " ("
+                      << homingStatusToString(raw) << ")" << std::endl;
+            }
         });
 
     // Save
@@ -980,6 +990,137 @@ MdcoCli::MdcoCli(CLI::App& rootCli, CANdleToolCtx_S ctx) : m_rootCli(rootCli), m
                 return;
             }
             m_log.success("Saving registers succesful!");
+        });
+
+    // candletool mdco homing
+    CLI::App* homing =
+        mdco->add_subcommand("homing", "Run the homing procedure.")->needs(mdCanIdOption);
+
+    auto homingMethod = std::make_shared<i32>(0);
+    auto homingVel    = std::make_shared<f32>(0.f);
+    auto homingAcc    = std::make_shared<f32>(0.f);
+    auto homingTrq    = std::make_shared<f32>(0.f);
+    auto homingTravel = std::make_shared<f32>(0.f);
+    auto homingTmo    = std::make_shared<u32>(30);
+
+    CLI::Option* homingMethodOpt = homing->add_option(
+        "--method",
+        *homingMethod,
+        "Homing method (0x6098): -1 hard stop CW, -2 hard stop CCW, -3 torque push CW, "
+        "-4 torque push CCW.");
+    CLI::Option* homingVelOpt =
+        homing->add_option("--velocity", *homingVel, "Search velocity in rad/s (0x6099).");
+    CLI::Option* homingAccOpt = homing->add_option(
+        "--acceleration", *homingAcc, "Search acceleration in rad/s^2 (0x609A).");
+    CLI::Option* homingTrqOpt = homing->add_option(
+        "--torque", *homingTrq, "Hard stop torque, normalized to the rated torque (0x2013:01).");
+    CLI::Option* homingTravelOpt = homing->add_option(
+        "--travel", *homingTravel, "Travel limit of the search in rad (0x2013:02).");
+    homing->add_option("--timeout", *homingTmo, "Give up after this many seconds.");
+
+    homing->callback(
+        [this,
+         mdCanId,
+         loadEDS,
+         homingMethod,
+         homingVel,
+         homingAcc,
+         homingTrq,
+         homingTravel,
+         homingTmo,
+         homingMethodOpt,
+         homingVelOpt,
+         homingAccOpt,
+         homingTrqOpt,
+         homingTravelOpt]()
+        {
+            auto od   = loadEDS().first;
+            auto mdco = getMdco(mdCanId, od);
+            if (mdco == nullptr)
+                return m_log.error("Failed to conect to mdco!");
+
+            // parameters left out keep the value already stored in the drive
+            if (*homingMethodOpt)
+            {
+                if (*homingMethod > -1 || *homingMethod < -4)
+                    return m_log.error("Homing method must be one of -1, -2, -3, -4!");
+                if (mdco->setHomingMethod((MDCO::HomingMethod)*homingMethod) != MDCO::Error_t::OK)
+                    return m_log.error("Failed to set the homing method!");
+            }
+            if (*homingVelOpt && mdco->setHomingVelocity(*homingVel) != MDCO::Error_t::OK)
+                return m_log.error("Failed to set the homing velocity!");
+            if (*homingAccOpt && mdco->setHomingAcceleration(*homingAcc) != MDCO::Error_t::OK)
+                return m_log.error("Failed to set the homing acceleration!");
+            if (*homingTrqOpt && mdco->setHomingTorque(*homingTrq) != MDCO::Error_t::OK)
+                return m_log.error("Failed to set the homing torque!");
+            if (*homingTravelOpt && mdco->setHomingMaxTravel(*homingTravel) != MDCO::Error_t::OK)
+                return m_log.error("Failed to set the homing travel limit!");
+
+            if (mdco->setOperationMode(mab::ModesOfOperation::Homing) != MDCO::Error_t::OK)
+                return m_log.error("Failed to enter homing mode!");
+            if (mdco->enable() != MDCO::Error_t::OK)
+                return m_log.error("Failed to enable the drive!");
+
+            // the previous result stays in the statusword until the drive picks the start up
+            const bool wasIdle = mdco->getHomingState().first == MDCO::HomingState::InProgress;
+
+            if (mdco->startHoming() != MDCO::Error_t::OK)
+            {
+                mdco->disable();
+                return m_log.error("Failed to start homing!");
+            }
+            m_log.info("Homing started, use Ctrl+C to abort.");
+
+            constexpr u32 POLL_MS  = 50;
+            constexpr u32 GRACE_MS = 1'000;
+
+            bool started = wasIdle;
+            bool done    = false;
+            testRunning  = true;
+            std::signal(SIGINT, [](int) { testRunning = false; });
+            for (u32 elapsedMs = 0; testRunning; elapsedMs += POLL_MS)
+            {
+                std::this_thread::sleep_for(std::chrono::milliseconds(POLL_MS));
+                auto state = mdco->getHomingState().first;
+
+                if (!started)
+                {
+                    if (state == MDCO::HomingState::InProgress)
+                        started = true;
+                    else if (elapsedMs > GRACE_MS)
+                    {
+                        m_log.error("The drive did not take the homing command!");
+                        break;
+                    }
+                    continue;
+                }
+                if (state == MDCO::HomingState::Attained)
+                {
+                    m_log.success("Homing completed, position zeroed.");
+                    done = true;
+                    break;
+                }
+                if (state == MDCO::HomingState::Error)
+                {
+                    m_log.error(
+                        "Homing failed - the hard stop was not reached within the travel limit, "
+                        "or the parameters are invalid.");
+                    break;
+                }
+                if (elapsedMs > *homingTmo * 1'000)
+                {
+                    m_log.error("Homing did not finish within %u s!", *homingTmo);
+                    break;
+                }
+            }
+            if (!testRunning && !done)
+            {
+                mdco->abortHoming();
+                m_log.info("Homing aborted!");
+            }
+
+            if (mdco->disable() != MDCO::Error_t::OK)
+                m_log.error("Failed disable");
         });
 
     // candletool mdco test

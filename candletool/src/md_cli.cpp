@@ -643,10 +643,14 @@ namespace mab
                     return;
                 }
 
+                const version_ut fwVersion = getMdFirmwareVersion(*md);
+
                 CfgValues_S cfg;
                 for (size_t i = 0; i < CFG_MAP_SIZE; i++)
                 {
                     if (CFG_MAP[i].mdReg == 0)
+                        continue;
+                    if (cfgNeedsFw31(CFG_MAP[i].mdReg) && !isVersionAtLeast(fwVersion, 3, 1, 0))
                         continue;
                     std::optional<std::string> value = registerRead(*md, CFG_MAP[i].mdReg);
                     if (value.has_value())
@@ -697,6 +701,13 @@ namespace mab
                     const CfgMap_S& entry = CFG_MAP[i];
                     if (entry.mdReg == 0 || !cfgIsSet(entry, cfg.value[i]))
                         continue;
+                    if (cfgNeedsFw31(entry.mdReg) && !isVersionAtLeast(fwVersion, 3, 1, 0))
+                    {
+                        m_logger.warn("%s.%s needs firmware 3.1.0 or later, skipping",
+                                      entry.section,
+                                      entry.key);
+                        continue;
+                    }
                     // Note: before fw 3.0.1, motor resistance and inductance are Read only
                     if ((entry.mdReg == (u16)MDRegisterAddress_E::motorResistance ||
                          entry.mdReg == (u16)MDRegisterAddress_E::motorInductance) &&
@@ -972,6 +983,105 @@ namespace mab
                 m_logger.success("MD configuration saved successfully!");
             });
 
+        // Homing ==========================================================================
+        // candletool md homing
+        auto* homing =
+            mdCLi->add_subcommand("homing", "Run the homing procedure.")->needs(mdCanIdOption);
+        homing->callback(
+            [this, candleBuilder, mdCanId]()
+            {
+                auto md = getMd(mdCanId, candleBuilder);
+                if (md == nullptr)
+                    return;
+                MDRegisters_S& registers = md->m_mdRegisters;
+
+                if (!isVersionAtLeast(getMdFirmwareVersion(*md), 3, 1, 0))
+                {
+                    m_logger.error("Homing requires MD firmware 3.1.0 or later!");
+                    return;
+                }
+                if (md->isMDError(md->readRegisters(registers.homingMode,
+                                                    registers.homingTorque,
+                                                    registers.homingVelocity,
+                                                    registers.homingMaxTravel)))
+                    return;
+                if (registers.homingMode.value == 0)
+                {
+                    m_logger.error("Homing mode (0x070) is DISABLED - configure homing first!");
+                    return;
+                }
+
+                const f32 torqueLimit = registers.homingTorque.value;
+                // The drive aborts on its own after 2x the ideal travel time, this is a backstop
+                const u32 timeoutMs =
+                    (u32)(3000.f * registers.homingMaxTravel.value /
+                          (registers.homingVelocity.value > 0.f ? registers.homingVelocity.value
+                                                                : 1.f)) +
+                    2000;
+
+                registers.runHoming.value = 1;
+                if (md->isMDError(md->writeRegister(registers.runHoming)))
+                {
+                    md->disable();
+                    return;
+                }
+                m_logger.info("Homing started, torque threshold %.2f Nm...", torqueLimit);
+
+                constexpr u32 POLL_US     = 20'000;
+                f32           maxTorque   = 0.f;
+                bool          seenRunning = false;
+                bool          timedOut    = false;
+                u32           status      = 0;
+                for (u32 elapsedMs = 0;; elapsedMs += POLL_US / 1000)
+                {
+                    usleep(POLL_US);
+                    if (md->isMDError(
+                            md->readRegisters(registers.homingStatus, registers.motorTorque)))
+                        continue;
+
+                    status        = registers.homingStatus.value;
+                    const f32 trq = fabsf(registers.motorTorque.value);
+                    if (trq > maxTorque)
+                        maxTorque = trq;
+
+                    // The old result stays in the register until the drive picks the command up
+                    constexpr u32 START_GRACE_MS = 500;
+                    if (status & HOMING_IN_PROGRESS_BIT)
+                        seenRunning = true;
+                    else if (seenRunning || elapsedMs > START_GRACE_MS)
+                        break;
+
+                    if (elapsedMs > timeoutMs)
+                    {
+                        timedOut = true;
+                        break;
+                    }
+                }
+                md->disable();
+
+                m_logger << "- peak torque: " << std::fixed << std::setprecision(2) << maxTorque
+                         << " Nm (threshold " << torqueLimit << " Nm)" << std::endl;
+
+                if (timedOut)
+                {
+                    m_logger.error("Homing did not finish - the drive stopped responding!");
+                    return;
+                }
+                if (status & HOMING_HOMED_BIT)
+                {
+                    m_logger.success("Homing completed, position zeroed.");
+                    return;
+                }
+                m_logger.error("Homing failed: %s", homingStatusToString(status).c_str());
+                if (maxTorque < torqueLimit)
+                    m_logger.info(
+                        "The hard stop was never reached - peak torque stayed %.2f Nm below the "
+                        "%.2f Nm threshold. Lower the homing torque (0x073) or check the travel "
+                        "range (0x071).",
+                        torqueLimit - maxTorque,
+                        torqueLimit);
+            });
+
         // Info ============================================================================
         // candletool md info
         auto* info = mdCLi->add_subcommand("info", "Get information about the MD drive.")
@@ -1145,9 +1255,17 @@ namespace mab
                             MDAuxEncoderModeValue_S::toNumeric("DUAL"))
                         {
                             m_logger << "[DUAL Encoder]" << std::endl;
+                            // The absolute range spans one full turn of the main gear wheel
+                            const f32 absPositionMax =
+                                2.f * M_PI * readableRegisters.dualEncoderTeethMain.value;
                             m_logger << " - abs position: " << std::setprecision(2)
-                                     << readableRegisters.dualEncoderAbsPosition.value << " rad"
-                                     << std::endl;
+                                     << readableRegisters.dualEncoderAbsPosition.value
+                                     << " rad, max: ~" << std::setprecision(2) << absPositionMax
+                                     << ", " << std::setprecision(1)
+                                     << (readableRegisters.dualEncoderAbsPosition.value /
+                                         absPositionMax) *
+                                            100.f
+                                     << "%%" << std::endl;
                             m_logger << " - gear ratio (m/a): "
                                      << readableRegisters.dualEncoderTeethMain.value << "/"
                                      << readableRegisters.dualEncoderTeethAux.value << std::endl;
@@ -1174,6 +1292,29 @@ namespace mab
                              << std::endl;
                     m_logger << " - position limit max: " << std::setprecision(2)
                              << as_inf(readableRegisters.positionLimitMax.value) << " rad"
+                             << std::endl;
+                }
+
+                if (isVersionAtLeast(firmwareVersion, 3, 1, 0))
+                {
+                    m_logger << "[Homing]" << std::endl;
+                    m_logger << " - mode: "
+                             << MDHomingModeValue_S::toReadable(readableRegisters.homingMode.value)
+                                    .value_or("Unknown")
+                             << std::endl;
+                    m_logger << " - direction: "
+                             << MDHomingDirValue_S::toReadable(readableRegisters.homingDir.value)
+                                    .value_or("Unknown")
+                             << std::endl;
+                    m_logger << " - max travel: " << std::setprecision(2)
+                             << readableRegisters.homingMaxTravel.value << " rad" << std::endl;
+                    m_logger << " - velocity: " << std::setprecision(2)
+                             << readableRegisters.homingVelocity.value << " rad/s" << std::endl;
+                    m_logger << " - torque: " << std::setprecision(2)
+                             << readableRegisters.homingTorque.value << " Nm" << std::endl;
+                    m_logger << " - status: 0x" << std::hex << readableRegisters.homingStatus.value
+                             << std::dec << " ("
+                             << homingStatusToString(readableRegisters.homingStatus.value) << ")"
                              << std::endl;
                 }
 

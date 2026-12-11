@@ -85,11 +85,13 @@ namespace mab
     /// @brief Modes of operation for the MD device cf. 0x6060 in the CANopen object dictionary
     enum ModesOfOperation : i8
     {
+        PositionPidDirect  = -4,
         Impedance          = -3,
         Service            = -2,
         Idle               = 0,
         ProfilePosition    = 1,
         ProfileVelocity    = 3,
+        Homing             = 6,
         CyclicSyncPosition = 8,
         CyclicSyncVelocity = 9,
     };
