@@ -13,7 +13,6 @@ class HardwareThread
     HardwareThread(std::shared_ptr<commonMemory_S> commonMemory);
 
     void init();
-
     void candleLoop(std::atomic<bool>& isRunning);
 
   private:
@@ -26,23 +25,6 @@ class HardwareThread
     mab::MDStatus statuses;
     mab::canId_t  chosenID;
 
-    // Instruction handling
-    std::vector<mab::MD*> addedMds;
-    mab::MdMode_E         addedMode;
-    Task_S                localTasks[Task_S::MAX_TASKS];
-    int                   localTaskCounter = 0;
-    int                   tempTaskCounter  = 0;
-    bool                  scriptRunning    = false;
-    bool                  taskStarted      = false;
-
-    std::chrono::steady_clock::time_point waitEndTime;
-
-    void stopScript();
-    void updateScript();
-    void startTask(Task_S& task);
-    bool isTaskDone(Task_S& task);
-    int  nextTask(int index);
-
     // ID config
     const mab::canId_t MAX_VALID_ID        = 0x7FF;
     const int          MAX_CONNECT_RETRIES = 100;
@@ -52,7 +34,8 @@ class HardwareThread
     // Timers
     static constexpr std::chrono::milliseconds STATUS_PERIOD{100};
     static constexpr std::chrono::milliseconds SLOW_PERIOD{100};
-    std::chrono::steady_clock::time_point      lastStatusTime{};
+    long                                       MD_TIMEOUT = 4000;
+    std::chrono::steady_clock::time_point      lastStatusTime;
     std::chrono::steady_clock::time_point      nextMoveToPositionStatusCheck;
     std::chrono::steady_clock::time_point      moveToPositionStartTime;
     std::chrono::steady_clock::time_point      monitorStartTime = std::chrono::steady_clock::now();
@@ -60,40 +43,61 @@ class HardwareThread
     inline static std::map<mab::canId_t, std::chrono::time_point<std::chrono::steady_clock>>
           errorStartTimes;
     int   timeoutCounter = 0;
-    long  md_timeout     = 4000;
     float beginStepTime  = 0.025f;
-
-    bool                                  waitForStop = false;
-    std::chrono::steady_clock::time_point nextStopCheck{};
 
     // Logic
     bool mdListChanged = true;
-    bool quickStatusOk(uint16_t raw);
 
+    // Status Check
     mab::MD::Error_t communicationCheck(mab::MD& md);
+    bool             quickStatusOk(uint16_t quickStatus);
+    void             checkConnectionStatus(mab::MD& md, mab::canId_t chosenID);
+    void             checkQuickStatus(mab::MD& md);
+    void             getDiagnostics(mab::canId_t id);
+    void             getErrorInfo(mab::canId_t id);
 
+    // Live Values
     float readDriverTemp(mab::MD& md);
     void  copyLiveValues(mab::MD& md, MDStatus_S& status);
     bool  readLiveValues(mab::MD& md, MDStatus_S& status);
 
+    // MD Helpers
     mab::MD* findMD(mab::canId_t id);
     void     testMD(mab::MD& md);
-    void     getDiagnostics(mab::canId_t id);
-    void     getErrorInfo(mab::canId_t id);
-    void     checkConnectionStatus(mab::MD& md, mab::canId_t chosenID);
-    void     checkQuickStatus(mab::MD& md);
-    void     downloadParameters(mab::MD& md);
 
+    // Handling Parameters
+    void downloadParameters(mab::MD& md);
     void updateVelParameters();
     void updatePosParameters();
     void updateImpParameters();
 
+    // Block Script Handling
+    std::vector<mab::MD*> addedMdsInBlockScript;
+    mab::MdMode_E         addedMode;
+    Task_S                localTasks[Task_S::MAX_TASKS];
+
+    std::chrono::steady_clock::time_point waitEndTime;
+    std::chrono::steady_clock::time_point nextStopCheck;
+
+    int localTaskCounter = 0;
+    int tempTaskCounter  = 0;
+
+    bool scriptRunning = false;
+    bool taskStarted   = false;
+    bool waitForStop   = false;
+
+    bool isTaskDone(Task_S& task);
+    int  nextTask(int index);
+    void startTask(Task_S& task);
+    void stopScript();
+    void updateScript();
+
+    // Helpers
     bool isVersionAtLeast(mab::version_ut fwVersion, int major, int minor, int rev)
     {
         if (fwVersion.s.major < major || fwVersion.s.minor < minor || fwVersion.s.revision < rev)
             return false;
         return true;
     }
-
     const char* errorToString(mab::candleTypes::Error_t error);
 };

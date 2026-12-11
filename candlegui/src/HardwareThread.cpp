@@ -12,6 +12,12 @@ HardwareThread::HardwareThread(std::shared_ptr<commonMemory_S> commonMemory) : m
 {
 }
 
+/*
+
+Status check
+
+*/
+
 mab::MD::Error_t HardwareThread::communicationCheck(mab::MD& md)
 {
     mab::MD::Error_t err = md.readRegisters(md.m_mdRegisters.communicationStatus);
@@ -19,9 +25,9 @@ mab::MD::Error_t HardwareThread::communicationCheck(mab::MD& md)
     return err;
 }
 
-bool HardwareThread::quickStatusOk(uint16_t raw)
+bool HardwareThread::quickStatusOk(uint16_t quickStatus)
 {
-    mab::MDStatus::decode(raw, statuses.quickStatus);
+    mab::MDStatus::decode(quickStatus, statuses.quickStatus);
 
     for (const auto& [bit, status] : statuses.quickStatus)
     {
@@ -33,82 +39,147 @@ bool HardwareThread::quickStatusOk(uint16_t raw)
     return true;
 }
 
-float HardwareThread::readDriverTemp(mab::MD& md)
+void HardwareThread::checkConnectionStatus(mab::MD& md, mab::canId_t chosenID)
 {
-    if (md.readRegisters(md.m_mdRegisters.mosfetTemperature) != mab::MD::Error_t::OK)
-        return NAN;
+    bool selectedMD      = m_data->selectedMD;
+    bool discoverOngoing = m_data->discoverOngoing;
 
-    return float(md.m_mdRegisters.mosfetTemperature.value);
-}
+    std::lock_guard<std::mutex> lock(m_data->mtx);
 
-void HardwareThread::copyLiveValues(mab::MD& md, MDStatus_S& status)
-{
-    status.position        = float(md.m_mdRegisters.position.value);
-    status.velocity        = float(md.m_mdRegisters.velocity.value);
-    status.torque          = float(md.m_mdRegisters.torque.value);
-    status.motorTemp       = float(md.m_mdRegisters.motorTemperature.value);
-    status.driverTemp      = float(md.m_mdRegisters.mosfetTemperature.value);
-    status.quickStatusIsOK = quickStatusOk(md.m_mdRegisters.quickStatus.value);
-    status.valid           = true;
-}
+    m_data->errorConnectionOccurred = false;
 
-bool HardwareThread::readLiveValues(mab::MD& md, MDStatus_S& status)
-{
-    if (md.readRegisters(md.m_mdRegisters.position,
-                         md.m_mdRegisters.velocity,
-                         md.m_mdRegisters.torque,
-                         md.m_mdRegisters.motorTemperature,
-                         md.m_mdRegisters.mosfetTemperature,
-                         md.m_mdRegisters.quickStatus) != mab::MD::Error_t::OK)
-        return false;
-
-    copyLiveValues(md, status);
-    return true;
-}
-
-mab::MD* HardwareThread::findMD(mab::canId_t id)
-{
-    for (int i = 0; i < (int)mds.size(); i++)
+    if (discoverOngoing)
     {
-        if (mds[i]->m_canId == id)
-            return mds[i].get();
+        m_data->errorMessage            = "Discover ongoing";
+        m_data->errorConnectionOccurred = true;
     }
-    return nullptr;
+
+    else if (selectedMD)
+    {
+        m_data->errorMessage            = "Connected to MD" + std::to_string(chosenID);
+        m_data->errorConnectionOccurred = false;
+    }
+
+    else
+    {
+        m_data->errorMessage = "CANdle Connected";
+    }
 }
 
-void HardwareThread::testMD(mab::MD& md)
+void HardwareThread::checkQuickStatus(mab::MD& md)
 {
-    switch (m_data->currentMode)
+    mab::MD::Error_t error = md.readRegisters(md.m_mdRegisters.quickStatus,
+                                              md.m_mdRegisters.mainEncoderStatus,
+                                              md.m_mdRegisters.hardwareStatus,
+                                              md.m_mdRegisters.bridgeStatus,
+                                              md.m_mdRegisters.motionStatus,
+                                              md.m_mdRegisters.communicationStatus);
+
+    std::lock_guard<std::mutex> lock(m_data->mtx);
+    if (error != mab::MD::Error_t::OK)
     {
-        case mab::MdMode_E::IDLE:
-            break;
-        case mab::MdMode_E::VELOCITY_PID:
-            md.setTargetVelocity(m_data->targetVelocity);
-            break;
-        case mab::MdMode_E::POSITION_PID:
-            md.setTargetPosition(m_data->targetPosition);
-            break;
-        case mab::MdMode_E::IMPEDANCE:
-            md.setTargetPosition(m_data->targetPosition);
-            break;
-        case mab::MdMode_E::RAW_TORQUE:  // case unused
-            md.setTargetTorque(m_data->targetTorque);
-            break;
-        case mab::MdMode_E::VELOCITY_PROFILE:
-            md.setTargetPosition(m_data->targetPosition);
-            md.setTargetVelocity(m_data->targetVelocity);
-            md.setProfileAcceleration(m_data->targetAcceleration);
-            md.setProfileDeceleration(m_data->targetDeceleration);
-            break;
-        case mab::MdMode_E::POSITION_PROFILE:
-            md.setTargetPosition(m_data->targetPosition);
-            md.setTargetVelocity(m_data->targetVelocity);
-            md.setProfileAcceleration(m_data->targetAcceleration);
-            md.setProfileDeceleration(m_data->targetDeceleration);
-            break;
-        default:
-            break;
+        m_data->errorQuickStatusOccurred = true;
+        m_data->errorQuickStatusMessage  = "Status read failed";
+        return;
     }
+
+    mab::MDStatus::decode(md.m_mdRegisters.quickStatus.value, statuses.quickStatus);
+
+    bool anyError = false;
+
+    m_data->errorQuickStatusOccurred   = false;
+    m_data->errorEncoderOccurred       = false;
+    m_data->errorHardwareOccurred      = false;
+    m_data->errorBridgeOccurred        = false;
+    m_data->errorMotionOccurred        = false;
+    m_data->errorCommunicationOccurred = false;
+    m_data->errorQuickStatusMessage    = "No errors";
+
+    for (const auto& [bit, status] : statuses.quickStatus)
+    {
+        if (!status.isSet())
+        {
+            continue;
+        }
+        if (bit == mab::MDStatus::QuickStatusBits::TargetPositionReached)
+        {
+            continue;
+        }
+
+        m_data->currentMode                = mab::MdMode_E::IDLE;
+        m_data->testStarted                = false;
+        m_data->buttonAutomaticTestPressed = false;
+        anyError                           = true;
+        m_data->errorQuickStatusOccurred   = true;
+        m_data->errorQuickStatusMessage    = "ERROR";
+
+        switch (bit)
+        {
+            case mab::MDStatus::QuickStatusBits::MosfetBridgeStatus:
+                mab::MDStatus::decode(md.m_mdRegisters.bridgeStatus.value, statuses.bridgeStatus);
+                for (const auto& [bridgeBit, bridgeStatus] : statuses.bridgeStatus)
+                {
+                    if (bridgeStatus.isSet())
+                    {
+                        m_data->errorBridgeStatusMessage = bridgeStatus.name;
+                        m_data->errorBridgeOccurred      = true;
+                    }
+                }
+                break;
+            case mab::MDStatus::QuickStatusBits::MainEncoderStatus:
+            case mab::MDStatus::QuickStatusBits::OutputEncoderStatus:
+            case mab::MDStatus::QuickStatusBits::CalibrationEncoderStatus:
+                mab::MDStatus::decode(md.m_mdRegisters.mainEncoderStatus.value,
+                                      statuses.encoderStatus);
+                for (const auto& [encBit, encStatus] : statuses.encoderStatus)
+                {
+                    if (encStatus.isSet())
+                    {
+                        m_data->errorEncoderStatusMessage = encStatus.name;
+                        m_data->errorEncoderOccurred      = true;
+                    }
+                }
+                break;
+            case mab::MDStatus::QuickStatusBits::HardwareStatus:
+                mab::MDStatus::decode(md.m_mdRegisters.hardwareStatus.value,
+                                      statuses.hardwareStatus);
+                for (const auto& [hwBit, hwStatus] : statuses.hardwareStatus)
+                {
+                    if (hwStatus.isSet())
+                    {
+                        m_data->errorHardwareStatusMessage = hwStatus.name;
+                        m_data->errorHardwareOccurred      = true;
+                    }
+                }
+                break;
+            case mab::MDStatus::QuickStatusBits::MotionStatus:
+                mab::MDStatus::decode(md.m_mdRegisters.motionStatus.value, statuses.motionStatus);
+                for (const auto& [motionBit, motionStatus] : statuses.motionStatus)
+                {
+                    if (motionStatus.isSet())
+                    {
+                        m_data->errorMotionStatusMessage = motionStatus.name;
+                        m_data->errorMotionOccurred      = true;
+                    }
+                }
+                break;
+            case mab::MDStatus::QuickStatusBits::CommunicationStatus:
+                mab::MDStatus::decode(md.m_mdRegisters.communicationStatus.value,
+                                      statuses.communicationStatus);
+                for (const auto& [commBit, commStatus] : statuses.communicationStatus)
+                {
+                    if (commStatus.isSet())
+                    {
+                        m_data->errorCommunicationStatusMessage = commStatus.name;
+                        m_data->errorCommunicationOccurred      = true;
+                    }
+                }
+                break;
+            default:
+                break;
+        }
+    }
+    m_data->errorOccurred = anyError;
 }
 
 void HardwareThread::getDiagnostics(mab::canId_t id)
@@ -334,147 +405,101 @@ void HardwareThread::getErrorInfo(mab::canId_t id)
     m_data->errorInfo_s = std::move(errors);
 }
 
-void HardwareThread::checkConnectionStatus(mab::MD& md, mab::canId_t chosenID)
+/*
+
+Live values
+
+*/
+
+float HardwareThread::readDriverTemp(mab::MD& md)
 {
-    bool selectedMD      = m_data->selectedMD;
-    bool discoverOngoing = m_data->discoverOngoing;
+    if (md.readRegisters(md.m_mdRegisters.mosfetTemperature) != mab::MD::Error_t::OK)
+        return NAN;
 
-    std::lock_guard<std::mutex> lock(m_data->mtx);
+    return float(md.m_mdRegisters.mosfetTemperature.value);
+}
 
-    m_data->errorConnectionOccurred = false;
+void HardwareThread::copyLiveValues(mab::MD& md, MDStatus_S& status)
+{
+    status.position        = float(md.m_mdRegisters.position.value);
+    status.velocity        = float(md.m_mdRegisters.velocity.value);
+    status.torque          = float(md.m_mdRegisters.torque.value);
+    status.motorTemp       = float(md.m_mdRegisters.motorTemperature.value);
+    status.driverTemp      = float(md.m_mdRegisters.mosfetTemperature.value);
+    status.quickStatusIsOK = quickStatusOk(md.m_mdRegisters.quickStatus.value);
+    status.valid           = true;
+}
 
-    if (discoverOngoing)
+bool HardwareThread::readLiveValues(mab::MD& md, MDStatus_S& status)
+{
+    if (md.readRegisters(md.m_mdRegisters.position,
+                         md.m_mdRegisters.velocity,
+                         md.m_mdRegisters.torque,
+                         md.m_mdRegisters.motorTemperature,
+                         md.m_mdRegisters.mosfetTemperature,
+                         md.m_mdRegisters.quickStatus) != mab::MD::Error_t::OK)
+        return false;
+
+    copyLiveValues(md, status);
+    return true;
+}
+
+/*
+
+MD Helpers
+
+*/
+
+mab::MD* HardwareThread::findMD(mab::canId_t id)
+{
+    for (int i = 0; i < (int)mds.size(); i++)
     {
-        m_data->errorMessage            = "Discover ongoing";
-        m_data->errorConnectionOccurred = true;
+        if (mds[i]->m_canId == id)
+            return mds[i].get();
     }
+    return nullptr;
+}
 
-    else if (selectedMD)
+void HardwareThread::testMD(mab::MD& md)
+{
+    switch (m_data->currentMode)
     {
-        m_data->errorMessage            = "Connected to MD" + std::to_string(chosenID);
-        m_data->errorConnectionOccurred = false;
-    }
-
-    else
-    {
-        m_data->errorMessage = "CANdle Connected";
+        case mab::MdMode_E::IDLE:
+            break;
+        case mab::MdMode_E::VELOCITY_PID:
+            md.setTargetVelocity(m_data->targetVelocity);
+            break;
+        case mab::MdMode_E::POSITION_PID:
+            md.setTargetPosition(m_data->targetPosition);
+            break;
+        case mab::MdMode_E::IMPEDANCE:
+            md.setTargetPosition(m_data->targetPosition);
+            break;
+        case mab::MdMode_E::RAW_TORQUE:  // case unused
+            md.setTargetTorque(m_data->targetTorque);
+            break;
+        case mab::MdMode_E::VELOCITY_PROFILE:
+            md.setTargetPosition(m_data->targetPosition);
+            md.setTargetVelocity(m_data->targetVelocity);
+            md.setProfileAcceleration(m_data->targetAcceleration);
+            md.setProfileDeceleration(m_data->targetDeceleration);
+            break;
+        case mab::MdMode_E::POSITION_PROFILE:
+            md.setTargetPosition(m_data->targetPosition);
+            md.setTargetVelocity(m_data->targetVelocity);
+            md.setProfileAcceleration(m_data->targetAcceleration);
+            md.setProfileDeceleration(m_data->targetDeceleration);
+            break;
+        default:
+            break;
     }
 }
-void HardwareThread::checkQuickStatus(mab::MD& md)
-{
-    mab::MD::Error_t error = md.readRegisters(md.m_mdRegisters.quickStatus,
-                                              md.m_mdRegisters.mainEncoderStatus,
-                                              md.m_mdRegisters.hardwareStatus,
-                                              md.m_mdRegisters.bridgeStatus,
-                                              md.m_mdRegisters.motionStatus,
-                                              md.m_mdRegisters.communicationStatus);
 
-    std::lock_guard<std::mutex> lock(m_data->mtx);
-    if (error != mab::MD::Error_t::OK)
-    {
-        m_data->errorQuickStatusOccurred = true;
-        m_data->errorQuickStatusMessage  = "Status read failed";
-        return;
-    }
+/*
 
-    mab::MDStatus::decode(md.m_mdRegisters.quickStatus.value, statuses.quickStatus);
+Handling Parameters
 
-    bool anyError = false;
-
-    m_data->errorQuickStatusOccurred   = false;
-    m_data->errorEncoderOccurred       = false;
-    m_data->errorHardwareOccurred      = false;
-    m_data->errorBridgeOccurred        = false;
-    m_data->errorMotionOccurred        = false;
-    m_data->errorCommunicationOccurred = false;
-    m_data->errorQuickStatusMessage    = "No errors";
-
-    for (const auto& [bit, status] : statuses.quickStatus)
-    {
-        if (!status.isSet())
-        {
-            continue;
-        }
-        if (bit == mab::MDStatus::QuickStatusBits::TargetPositionReached)
-        {
-            continue;
-        }
-
-        m_data->currentMode                = mab::MdMode_E::IDLE;
-        m_data->testStarted                = false;
-        m_data->buttonAutomaticTestPressed = false;
-        anyError                           = true;
-        m_data->errorQuickStatusOccurred   = true;
-        m_data->errorQuickStatusMessage    = "ERROR";
-
-        switch (bit)
-        {
-            case mab::MDStatus::QuickStatusBits::MosfetBridgeStatus:
-                mab::MDStatus::decode(md.m_mdRegisters.bridgeStatus.value, statuses.bridgeStatus);
-                for (const auto& [bridgeBit, bridgeStatus] : statuses.bridgeStatus)
-                {
-                    if (bridgeStatus.isSet())
-                    {
-                        m_data->errorBridgeStatusMessage = bridgeStatus.name;
-                        m_data->errorBridgeOccurred      = true;
-                    }
-                }
-                break;
-            case mab::MDStatus::QuickStatusBits::MainEncoderStatus:
-            case mab::MDStatus::QuickStatusBits::OutputEncoderStatus:
-            case mab::MDStatus::QuickStatusBits::CalibrationEncoderStatus:
-                mab::MDStatus::decode(md.m_mdRegisters.mainEncoderStatus.value,
-                                      statuses.encoderStatus);
-                for (const auto& [encBit, encStatus] : statuses.encoderStatus)
-                {
-                    if (encStatus.isSet())
-                    {
-                        m_data->errorEncoderStatusMessage = encStatus.name;
-                        m_data->errorEncoderOccurred      = true;
-                    }
-                }
-                break;
-            case mab::MDStatus::QuickStatusBits::HardwareStatus:
-                mab::MDStatus::decode(md.m_mdRegisters.hardwareStatus.value,
-                                      statuses.hardwareStatus);
-                for (const auto& [hwBit, hwStatus] : statuses.hardwareStatus)
-                {
-                    if (hwStatus.isSet())
-                    {
-                        m_data->errorHardwareStatusMessage = hwStatus.name;
-                        m_data->errorHardwareOccurred      = true;
-                    }
-                }
-                break;
-            case mab::MDStatus::QuickStatusBits::MotionStatus:
-                mab::MDStatus::decode(md.m_mdRegisters.motionStatus.value, statuses.motionStatus);
-                for (const auto& [motionBit, motionStatus] : statuses.motionStatus)
-                {
-                    if (motionStatus.isSet())
-                    {
-                        m_data->errorMotionStatusMessage = motionStatus.name;
-                        m_data->errorMotionOccurred      = true;
-                    }
-                }
-                break;
-            case mab::MDStatus::QuickStatusBits::CommunicationStatus:
-                mab::MDStatus::decode(md.m_mdRegisters.communicationStatus.value,
-                                      statuses.communicationStatus);
-                for (const auto& [commBit, commStatus] : statuses.communicationStatus)
-                {
-                    if (commStatus.isSet())
-                    {
-                        m_data->errorCommunicationStatusMessage = commStatus.name;
-                        m_data->errorCommunicationOccurred      = true;
-                    }
-                }
-                break;
-            default:
-                break;
-        }
-    }
-    m_data->errorOccurred = anyError;
-}
+*/
 
 void HardwareThread::downloadParameters(mab::MD& md)
 {
@@ -570,187 +595,11 @@ void HardwareThread::updateImpParameters()
     m_data->Kd_imp = m_data->Kd_impSlider;
 }
 
-const char* HardwareThread::errorToString(mab::candleTypes::Error_t error)
-{
-    switch (error)
-    {
-        case mab::candleTypes::Error_t::OK:
-            return "OK";
-        case mab::candleTypes::Error_t::DEVICE_NOT_CONNECTED:
-            return "DEVICE_NOT_CONNECTED";
-        case mab::candleTypes::Error_t::INITIALIZATION_ERROR:
-            return "INITIALIZATION_ERROR";
-        case mab::candleTypes::Error_t::UNINITIALIZED:
-            return "UNINITIALIZED";
-        case mab::candleTypes::Error_t::DATA_TOO_LONG:
-            return "DATA_TOO_LONG";
-        case mab::candleTypes::Error_t::DATA_EMPTY:
-            return "DATA_EMPTY";
-        case mab::candleTypes::Error_t::RESPONSE_TIMEOUT:
-            return "RESPONSE_TIMEOUT";
-        case mab::candleTypes::Error_t::CAN_DEVICE_NOT_RESPONDING:
-            return "CAN_DEVICE_NOT_RESPONDING";
-        case mab::candleTypes::Error_t::TRANSMITTER_ERROR:
-            return "TRANSMITTER_ERROR";
-        case mab::candleTypes::Error_t::RECEIVER_ERROR:
-            return "RECEIVER_ERROR";
-        case mab::candleTypes::Error_t::INVALID_ID:
-            return "INVALID_ID";
-        case mab::candleTypes::Error_t::BAD_RESPONSE:
-            return "BAD_RESPONSE";
-        case mab::candleTypes::Error_t::NOT_SUPPORTED:
-            return "NOT_SUPPORTED";
-        case mab::candleTypes::Error_t::UNKNOWN_ERROR:
-            return "UNKNOWN_ERROR";
-        default:
-            return "UNDEFINED";
-    }
-}
+/*
 
-void HardwareThread::stopScript()
-{
-    scriptRunning   = false;
-    taskStarted     = false;
-    waitForStop     = true;
-    tempTaskCounter = 0;
+Block Script Handling
 
-    if (!addedMds.empty())
-    {
-        for (mab::MD* md : addedMds)
-        {
-            md->disable();
-        }
-    }
-}
-
-void HardwareThread::updateScript()
-{
-    Task_S& task = localTasks[tempTaskCounter];
-
-    if (waitForStop)
-    {
-        std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
-        if (now < nextStopCheck)
-            return;
-        nextStopCheck = now + std::chrono::milliseconds(10);
-
-        for (mab::MD* md : addedMds)
-        {
-            md->readRegisters(md->m_mdRegisters.velocity);
-            if (std::abs(float(md->m_mdRegisters.velocity.value)) > 0.1f)
-                return;
-        }
-        waitForStop = false;
-    }
-
-    if (!taskStarted)
-    {
-        startTask(task);
-        taskStarted = true;
-    }
-
-    if (isTaskDone(task))
-    {
-        tempTaskCounter = nextTask(tempTaskCounter);
-        taskStarted     = false;
-
-        if (tempTaskCounter >= localTaskCounter)
-        {
-            scriptRunning = false;
-        }
-    }
-}
-
-void HardwareThread::startTask(Task_S& task)
-{
-    switch (task.type)
-    {
-        case CodeBlockType_E::REPEAT_N_TIMES:
-            task.loopsLeft = task.repeatNumber;
-            break;
-        case CodeBlockType_E::REPEAT_FOR_TIME:
-            task.forNSecondsLoopStart = std::chrono::steady_clock::now();
-            break;
-        case CodeBlockType_E::REPEAT_END:
-            break;
-        case CodeBlockType_E::MOVE_TO_POSITION:
-            moveToPositionStartTime = std::chrono::steady_clock::now();
-            for (mab::MD* md : addedMds)
-            {
-                if (!task.oneUseParamSet)
-                    md->setPositionWindow(task.setWindowPosition);
-                md->setTargetPosition(task.movePosition);
-            }
-            task.oneUseParamSet = true;
-            break;
-        case CodeBlockType_E::MOVE_VELOCITY:
-        {
-            for (mab::MD* md : addedMds)
-            {
-                if (!task.oneUseParamSet)
-                    md->setVelocityWindow(task.setWindowVelocity);
-                md->setTargetVelocity(task.moveVelocity);
-            }
-            task.oneUseParamSet = true;
-            break;
-        }
-        case CodeBlockType_E::MOVE_TORQUE:
-            for (mab::MD* md : addedMds)
-            {
-                md->setTargetTorque(task.moveTorque);
-            }
-            break;
-        case CodeBlockType_E::WAIT:
-        {
-            std::chrono::duration<float> waitTime(task.waitTime);
-            waitEndTime = std::chrono::steady_clock::now() +
-                          std::chrono::duration_cast<std::chrono::steady_clock::duration>(waitTime);
-            break;
-        }
-        case CodeBlockType_E::ADD_MDS:
-            addedMds.clear();
-            for (int i = 0; i < (int)task.mdIds.size(); i++)
-            {
-                mab::MD* md = findMD(task.mdIds[i]);
-
-                if (md == nullptr)
-                    continue;
-
-                md->init();
-                md->zero();
-
-                addedMds.push_back(md);
-            }
-            break;
-        case CodeBlockType_E::SET_MODE:
-            for (mab::MD* md : addedMds)
-            {
-                addedMode = task.setMode;
-                md->setMotionMode(task.setMode);
-                md->enable();
-            }
-            break;
-        case CodeBlockType_E::SET_GAINS:
-            for (mab::MD* md : addedMds)
-            {
-                switch (addedMode)
-                {
-                    case mab::MdMode_E::VELOCITY_PID:
-                        md->setVelocityPIDparam(task.setKp, task.setKi, task.setKd, 1.0f);
-                        break;
-                    case mab::MdMode_E::POSITION_PID:
-                        md->setPositionPIDparam(task.setKp, task.setKi, task.setKd, 1.0f);
-                        break;
-                    default:
-                        break;
-                }
-            }
-            break;
-        default:
-            printf("     type %d not supported yet, skipping\n", task.type);
-            break;
-    }
-}
+*/
 
 bool HardwareThread::isTaskDone(Task_S& task)
 {
@@ -768,7 +617,7 @@ bool HardwareThread::isTaskDone(Task_S& task)
             if (now - moveToPositionStartTime > std::chrono::seconds(10))
                 return true;
 
-            for (mab::MD* md : addedMds)
+            for (mab::MD* md : addedMdsInBlockScript)
             {
                 md->readRegisters(md->m_mdRegisters.position, md->m_mdRegisters.velocity);
                 float pos = float(md->m_mdRegisters.position.value);
@@ -779,7 +628,7 @@ bool HardwareThread::isTaskDone(Task_S& task)
                     return false;
             }
 
-            for (mab::MD* md : addedMds)
+            for (mab::MD* md : addedMdsInBlockScript)
             {
                 md->zero();
                 md->setTargetPosition(0.0f);
@@ -819,7 +668,7 @@ int HardwareThread::nextTask(int index)
                 return task.jumpTo + 1;
             else
             {
-                for (mab::MD* md : addedMds)
+                for (mab::MD* md : addedMdsInBlockScript)
                     md->disable();
                 waitForStop = true;
             }
@@ -827,6 +676,194 @@ int HardwareThread::nextTask(int index)
     }
 
     return index + 1;
+}
+
+void HardwareThread::startTask(Task_S& task)
+{
+    switch (task.type)
+    {
+        case CodeBlockType_E::REPEAT_N_TIMES:
+            task.loopsLeft = task.repeatNumber;
+            break;
+        case CodeBlockType_E::REPEAT_FOR_TIME:
+            task.forNSecondsLoopStart = std::chrono::steady_clock::now();
+            break;
+        case CodeBlockType_E::REPEAT_END:
+            break;
+        case CodeBlockType_E::MOVE_TO_POSITION:
+            moveToPositionStartTime = std::chrono::steady_clock::now();
+            for (mab::MD* md : addedMdsInBlockScript)
+            {
+                if (!task.oneUseParamSet)
+                    md->setPositionWindow(task.setWindowPosition);
+                md->setTargetPosition(task.movePosition);
+            }
+            task.oneUseParamSet = true;
+            break;
+        case CodeBlockType_E::MOVE_VELOCITY:
+        {
+            for (mab::MD* md : addedMdsInBlockScript)
+            {
+                if (!task.oneUseParamSet)
+                    md->setVelocityWindow(task.setWindowVelocity);
+                md->setTargetVelocity(task.moveVelocity);
+            }
+            task.oneUseParamSet = true;
+            break;
+        }
+        case CodeBlockType_E::MOVE_TORQUE:
+            for (mab::MD* md : addedMdsInBlockScript)
+            {
+                md->setTargetTorque(task.moveTorque);
+            }
+            break;
+        case CodeBlockType_E::WAIT:
+        {
+            std::chrono::duration<float> waitTime(task.waitTime);
+            waitEndTime = std::chrono::steady_clock::now() +
+                          std::chrono::duration_cast<std::chrono::steady_clock::duration>(waitTime);
+            break;
+        }
+        case CodeBlockType_E::ADD_MDS:
+            addedMdsInBlockScript.clear();
+            for (int i = 0; i < (int)task.mdIds.size(); i++)
+            {
+                mab::MD* md = findMD(task.mdIds[i]);
+
+                if (md == nullptr)
+                    continue;
+
+                md->init();
+                md->zero();
+
+                addedMdsInBlockScript.push_back(md);
+            }
+            break;
+        case CodeBlockType_E::SET_MODE:
+            for (mab::MD* md : addedMdsInBlockScript)
+            {
+                addedMode = task.setMode;
+                md->setMotionMode(task.setMode);
+                md->enable();
+            }
+            break;
+        case CodeBlockType_E::SET_GAINS:
+            for (mab::MD* md : addedMdsInBlockScript)
+            {
+                switch (addedMode)
+                {
+                    case mab::MdMode_E::VELOCITY_PID:
+                        md->setVelocityPIDparam(task.setKp, task.setKi, task.setKd, 1.0f);
+                        break;
+                    case mab::MdMode_E::POSITION_PID:
+                        md->setPositionPIDparam(task.setKp, task.setKi, task.setKd, 1.0f);
+                        break;
+                    default:
+                        break;
+                }
+            }
+            break;
+        default:
+            printf("     type %d not supported yet, skipping\n", task.type);
+            break;
+    }
+}
+
+void HardwareThread::stopScript()
+{
+    scriptRunning   = false;
+    taskStarted     = false;
+    waitForStop     = true;
+    tempTaskCounter = 0;
+
+    if (!addedMdsInBlockScript.empty())
+    {
+        for (mab::MD* md : addedMdsInBlockScript)
+        {
+            md->disable();
+        }
+    }
+}
+
+void HardwareThread::updateScript()
+{
+    Task_S& task = localTasks[tempTaskCounter];
+
+    if (waitForStop)
+    {
+        std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
+        if (now < nextStopCheck)
+            return;
+        nextStopCheck = now + std::chrono::milliseconds(10);
+
+        for (mab::MD* md : addedMdsInBlockScript)
+        {
+            md->readRegisters(md->m_mdRegisters.velocity);
+            if (std::abs(float(md->m_mdRegisters.velocity.value)) > 0.1f)
+                return;
+        }
+        waitForStop = false;
+    }
+
+    if (!taskStarted)
+    {
+        startTask(task);
+        taskStarted = true;
+    }
+
+    if (isTaskDone(task))
+    {
+        tempTaskCounter = nextTask(tempTaskCounter);
+        taskStarted     = false;
+
+        if (tempTaskCounter >= localTaskCounter)
+        {
+            scriptRunning = false;
+        }
+    }
+}
+
+/*
+
+Helpers
+
+*/
+
+const char* HardwareThread::errorToString(mab::candleTypes::Error_t error)
+{
+    switch (error)
+    {
+        case mab::candleTypes::Error_t::OK:
+            return "OK";
+        case mab::candleTypes::Error_t::DEVICE_NOT_CONNECTED:
+            return "DEVICE_NOT_CONNECTED";
+        case mab::candleTypes::Error_t::INITIALIZATION_ERROR:
+            return "INITIALIZATION_ERROR";
+        case mab::candleTypes::Error_t::UNINITIALIZED:
+            return "UNINITIALIZED";
+        case mab::candleTypes::Error_t::DATA_TOO_LONG:
+            return "DATA_TOO_LONG";
+        case mab::candleTypes::Error_t::DATA_EMPTY:
+            return "DATA_EMPTY";
+        case mab::candleTypes::Error_t::RESPONSE_TIMEOUT:
+            return "RESPONSE_TIMEOUT";
+        case mab::candleTypes::Error_t::CAN_DEVICE_NOT_RESPONDING:
+            return "CAN_DEVICE_NOT_RESPONDING";
+        case mab::candleTypes::Error_t::TRANSMITTER_ERROR:
+            return "TRANSMITTER_ERROR";
+        case mab::candleTypes::Error_t::RECEIVER_ERROR:
+            return "RECEIVER_ERROR";
+        case mab::candleTypes::Error_t::INVALID_ID:
+            return "INVALID_ID";
+        case mab::candleTypes::Error_t::BAD_RESPONSE:
+            return "BAD_RESPONSE";
+        case mab::candleTypes::Error_t::NOT_SUPPORTED:
+            return "NOT_SUPPORTED";
+        case mab::candleTypes::Error_t::UNKNOWN_ERROR:
+            return "UNKNOWN_ERROR";
+        default:
+            return "UNDEFINED";
+    }
 }
 
 void HardwareThread::init()
@@ -837,6 +874,7 @@ void HardwareThread::init()
     max = 100;
 
     timeoutCounter = 0;
+    mds.clear();
 }
 
 void HardwareThread::candleLoop(std::atomic<bool>& isRunning)
@@ -1112,7 +1150,7 @@ void HardwareThread::candleLoop(std::atomic<bool>& isRunning)
                                                now - errorStartTimes[md.m_canId])
                                                .count();
 
-                            if (elapsed > md_timeout)
+                            if (elapsed > MD_TIMEOUT)
                             {
                                 mab::canId_t removeID = md.m_canId;
                                 stopScript();
