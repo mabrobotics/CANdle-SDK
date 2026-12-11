@@ -119,21 +119,20 @@ void HardwareThread::getDiagnostics(mab::canId_t id)
 
     mab::MDRegisters_S readableRegisters;
 
-    bool readFailed = false;
-
     md->setLogLevel(Logger::LogLevel_E::SILENT);
     auto readReadableRegs = [&](auto& reg)
     {
         if (reg.m_accessLevel == mab::RegisterAccessLevel_E::WO)
             return;
 
-        auto result = md->readRegisterWithExtResponse(reg);
-        if (result.first == mab::MD::Error_t::TRANSFER_FAILED)
-            readFailed = true;
+        md->readRegisterWithExtResponse(reg);
     };
 
     readableRegisters.forEachRegister(readReadableRegs);
     md->setLogLevel(Logger::LogLevel_E::ERROR_);
+
+    if (readableRegisters.firmwareVersion.value == 0)
+        return;
 
     std::string date =
         mab::MDBuildDateValue_S::toReadable(readableRegisters.buildDate.value).value_or("Unknown");
@@ -157,6 +156,7 @@ void HardwareThread::getDiagnostics(mab::canId_t id)
 
     std::lock_guard<std::mutex> lock(m_data->mtx);
 
+    m_data->diagnostics_S             = {};
     m_data->diagnostics_S.fwVersion.i = readableRegisters.firmwareVersion.value;
     m_data->diagnostics_S.commitHash  = readableRegisters.commitHash.value;
     m_data->diagnostics_S.buildDate   = date;
@@ -225,6 +225,7 @@ void HardwareThread::getDiagnostics(mab::canId_t id)
     m_data->diagnostics_S.auxEncoder = auxEncoder;
     if (readableRegisters.auxEncoder.value != 0)
     {
+        m_data->diagnostics_S.auxEncoderPresent = true;
         m_data->diagnostics_S.auxCalibrationMode =
             mab::MDAuxEncoderCalibrationModeValue_S::toReadable(
                 readableRegisters.auxEncoderCalibrationMode.value)
@@ -238,6 +239,10 @@ void HardwareThread::getDiagnostics(mab::canId_t id)
             m_data->diagnostics_S.auxPosition = readableRegisters.auxEncoderPosition.value;
             m_data->diagnostics_S.auxVelocity = readableRegisters.auxEncoderVelocity.value;
         }
+    }
+    else
+    {
+        m_data->diagnostics_S.auxEncoderPresent = false;
     }
 
     // Motion
