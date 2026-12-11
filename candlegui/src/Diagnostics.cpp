@@ -109,8 +109,47 @@ void Diagnostics::drawInfoMenu()
             ImGui::Text("GPIO Mode: %s", diagnostic.gpioModeON.c_str());
 
             ImGui::SeparatorText("CAN");
+            ImGui::Text("Datarate: %d Mbps", diagnostic.baudRate);
+            ImGui::Text("Timeout: %d ms", diagnostic.canTimeout);
 
             ImGui::SeparatorText("ACTUATOR");
+            float ratio = diagnostic.gearRatio;
+            if (ratio != 0.0f)
+                ImGui::Text("Gear ratio: %f (%.0f:1)", ratio, 1.0f / ratio);
+            else
+                ImGui::Text("Gear ratio: --");
+            ImGui::Text("Pole pairs: %d", diagnostic.polePairs);
+            ImGui::Text("Kt: %.4f Nm/A | KV: %.0f rpm/V", diagnostic.Kt, diagnostic.KV);
+            ImGui::Text("R: %.3f Ohm | L: %.6f H", diagnostic.R, diagnostic.L);
+            ImGui::Text("Torque bandwidth: %d Hz", diagnostic.torqueBandwidth);
+            ImGui::Text("Max current: %.1f A", diagnostic.maxCurrent);
+            ImGui::Text("Max motor temperature: %d *C", diagnostic.maxMotorTemperature);
+            ImGui::Text("Calibration mode: %s", diagnostic.calibrationMode.c_str());
+
+            ImGui::SeparatorText("MAIN encoder");
+            ImGui::Text("Main encoder: %s", diagnostic.mainEncoder.c_str());
+
+            ImGui::SeparatorText("AUX encoder");
+            ImGui::Text("Auxilary encoder: %s", diagnostic.auxEncoder.c_str());
+            ImGui::Text("Calibration mode: %s", diagnostic.auxCalibrationMode.c_str());
+            ImGui::Text("Operation mode: %s", diagnostic.auxOperationMode.c_str());
+            ImGui::Text("Position: %.2f rad", diagnostic.auxPosition);
+            ImGui::Text("Velocity: %.1f rad/s", diagnostic.auxVelocity);
+
+            ImGui::SeparatorText("Motion");
+            ImGui::Text("Max torque: %.2f Nm", diagnostic.maxTorque);
+            ImGui::Text("Max acceleration: %.2f rad/s^2", diagnostic.maxAcceleration);
+            ImGui::Text("Max deceleration: %.2f rad/s^2", diagnostic.maxDeceleration);
+            ImGui::Text("Max velocity: %.2f rad/s", diagnostic.maxVelocity);
+            if (diagnostic.positionLimitOn)
+            {
+                ImGui::Text("Position limit min: %.2f rad", diagnostic.posLimitMin);
+                ImGui::Text("Position limit max: %.2f rad", diagnostic.posLimitMax);
+            }
+            else
+            {
+                ImGui::Text("Position limit: OFF");
+            }
         }
 
         if (testOngoing)

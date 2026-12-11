@@ -140,9 +140,20 @@ void HardwareThread::getDiagnostics(mab::canId_t id)
     std::string legacy =
         mab::MDLegacyHwVersion_S::toReadable(readableRegisters.legacyHardwareVersion.value)
             .value_or("Unknown");
-    std::string gpioMode = mab::MDUserGpioConfigurationValue_S::toReadable(
-                               readableRegisters.userGpioConfiguration.value)
-                               .value_or("OFF");
+    std::string gpioMode        = mab::MDUserGpioConfigurationValue_S::toReadable(
+                                      readableRegisters.userGpioConfiguration.value)
+                                      .value_or("OFF");
+    std::string calibrationMode = mab::MDMainEncoderCalibrationModeValue_S::toReadable(
+                                      readableRegisters.motorCalibrationMode.value)
+                                      .value_or("Unknown");
+    std::string mainEncoder     = "NONE";
+    std::string auxEncoder =
+        mab::MDAuxEncoderValue_S::toReadable(readableRegisters.auxEncoder.value)
+            .value_or("Unknown");
+
+    bool auxAsMain = readableRegisters.auxEncoder.value != 0 &&
+                     readableRegisters.auxEncoderMode.value ==
+                         (u8)mab::MDAuxEncoderModeValue_S::toNumeric("MAIN").value();
 
     std::lock_guard<std::mutex> lock(m_data->mtx);
 
@@ -170,6 +181,8 @@ void HardwareThread::getDiagnostics(mab::canId_t id)
         else
             manufactured = "NONE";
         m_data->diagnostics_S.manufactured = manufactured;
+        mainEncoder = mab::MDAuxEncoderValue_S::toReadable(readableRegisters.mainEncoder.value)
+                          .value_or("UNKNOWN");
     }
     else
     {
@@ -177,10 +190,70 @@ void HardwareThread::getDiagnostics(mab::canId_t id)
         m_data->diagnostics_S.driverType   = legacy;
         m_data->diagnostics_S.batch        = "NONE";
         m_data->diagnostics_S.manufactured = "NONE";
+
+        mainEncoder =
+            (readableRegisters.mainEncoder.value == 0
+                 ? (auxAsMain ? "Aux as MAIN" : "ONBOARD")
+                 : mab::MDAuxEncoderValue_S::toReadable(readableRegisters.mainEncoder.value)
+                       .value_or("Onboard or Legacy Aux in MAIN mode"));
     }
 
+    // Driver
     m_data->diagnostics_S.shuntResistance = readableRegisters.shuntResistance.value * 1000.f;
     m_data->diagnostics_S.gpioModeON      = gpioMode;
+
+    // CAN
+    m_data->diagnostics_S.baudRate   = readableRegisters.canBaudrate.value / 1000000;
+    m_data->diagnostics_S.canTimeout = readableRegisters.canWatchdog.value;
+
+    // Actuator
+    m_data->diagnostics_S.gearRatio           = readableRegisters.motorGearRatio.value;
+    m_data->diagnostics_S.polePairs           = readableRegisters.motorPolePairs.value;
+    m_data->diagnostics_S.Kt                  = readableRegisters.motorKt.value;
+    m_data->diagnostics_S.KV                  = readableRegisters.motorKV.value;
+    m_data->diagnostics_S.R                   = readableRegisters.motorResistance.value;
+    m_data->diagnostics_S.L                   = readableRegisters.motorInductance.value;
+    m_data->diagnostics_S.torqueBandwidth     = readableRegisters.motorTorqueBandwidth.value;
+    m_data->diagnostics_S.maxCurrent          = readableRegisters.motorIMax.value;
+    m_data->diagnostics_S.maxMotorTemperature = readableRegisters.motorShutdownTemp.value;
+    m_data->diagnostics_S.calibrationMode     = calibrationMode;
+
+    // Main encoder
+    m_data->diagnostics_S.mainEncoder = mainEncoder;
+
+    // Auxilary encoder
+    m_data->diagnostics_S.auxEncoder = auxEncoder;
+    if (readableRegisters.auxEncoder.value != 0)
+    {
+        m_data->diagnostics_S.auxCalibrationMode =
+            mab::MDAuxEncoderCalibrationModeValue_S::toReadable(
+                readableRegisters.auxEncoderCalibrationMode.value)
+                .value_or("Unknown");
+        m_data->diagnostics_S.auxOperationMode =
+            mab::MDAuxEncoderModeValue_S::toReadable(readableRegisters.auxEncoderMode.value)
+                .value_or("Unknown");
+
+        if (!auxAsMain)
+        {
+            m_data->diagnostics_S.auxPosition = readableRegisters.auxEncoderPosition.value;
+            m_data->diagnostics_S.auxVelocity = readableRegisters.auxEncoderVelocity.value;
+        }
+    }
+
+    // Motion
+    m_data->diagnostics_S.maxTorque       = readableRegisters.maxTorque.value;
+    m_data->diagnostics_S.maxAcceleration = readableRegisters.maxAcceleration.value;
+    m_data->diagnostics_S.maxDeceleration = readableRegisters.maxDeceleration.value;
+    m_data->diagnostics_S.maxVelocity     = readableRegisters.maxVelocity.value;
+    if (readableRegisters.positionLimitMin.value == 0.f &&
+        readableRegisters.positionLimitMax.value == 0.f)
+        m_data->diagnostics_S.positionLimitOn = false;
+    else
+    {
+        m_data->diagnostics_S.posLimitMin     = readableRegisters.positionLimitMin.value;
+        m_data->diagnostics_S.posLimitMax     = readableRegisters.positionLimitMax.value;
+        m_data->diagnostics_S.positionLimitOn = true;
+    }
 }
 
 void HardwareThread::checkConnectionStatus(mab::MD& md, mab::canId_t chosenID)

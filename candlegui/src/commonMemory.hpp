@@ -153,6 +153,43 @@ struct Diagnostics_S
     std::string manufactured    = "NONE";
     float       shuntResistance = 0.0f;
     std::string gpioModeON      = "OFF";
+
+    // CAN
+    int baudRate   = 0;
+    int canTimeout = 0;
+
+    // Actuator
+    int polePairs           = 0;
+    int torqueBandwidth     = 0;
+    int maxMotorTemperature = 0;
+
+    float gearRatio  = 0.0f;
+    float Kt         = 0.0f;
+    float KV         = 0.0f;
+    float R          = 0.0f;
+    float L          = 0.0f;
+    float maxCurrent = 0.0f;
+
+    std::string calibrationMode = "NONE";
+
+    // MAIN encoder
+    std::string mainEncoder = "NONE";
+
+    // Auxilary encoder
+    std::string auxEncoder         = "NONE";
+    std::string auxCalibrationMode = "NONE";
+    std::string auxOperationMode   = "NONE";
+    float       auxPosition        = 0.0f;
+    float       auxVelocity        = 0.0f;
+
+    // Motion
+    float maxTorque       = 0.0f;
+    float maxAcceleration = 0.0f;
+    float maxDeceleration = 0.0f;
+    float maxVelocity     = 0.0f;
+    float posLimitMin     = 0.0f;
+    float posLimitMax     = 0.0f;
+    bool  positionLimitOn = false;
 };
 
 struct commonMemory_S
