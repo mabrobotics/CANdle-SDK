@@ -105,7 +105,10 @@ void GraphicInterface::loop()
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,
                             ImVec2(GuiStyle::windowsPadding, GuiStyle::windowsPadding));
 
-        if (ImGui::Begin("Main Window", nullptr, GuiStyle::flagsBackMenu))
+        if (ImGui::Begin("Main Window",
+                         nullptr,
+                         GuiStyle::flagsBackMenu | ImGuiWindowFlags_NoScrollbar |
+                             ImGuiWindowFlags_NoScrollWithMouse))
         {
             refreshMDStatus();
             drawMenuTopBar();
@@ -114,8 +117,10 @@ void GraphicInterface::loop()
             ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
 
             float contentHeight = -(lowBarHeight + GuiStyle::windowsPadding);
-            if (ImGui::BeginChild(
-                    "Content Menu", ImVec2(0.0f, contentHeight), ImGuiChildFlags_None))
+            if (ImGui::BeginChild("Content Menu",
+                                  ImVec2(0.0f, contentHeight),
+                                  ImGuiChildFlags_None,
+                                  ImGuiWindowFlags_HorizontalScrollbar))
             {
                 ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,
                                     ImVec2(GuiStyle::windowsPadding, GuiStyle::windowsPadding));

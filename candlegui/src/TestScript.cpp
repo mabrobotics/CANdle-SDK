@@ -385,9 +385,13 @@ void TestScript::drawMainScriptMenu()
 
 void TestScript::drawCodeDetailsMenu()
 {
+    const float width = std::max<float>(ImGui::GetContentRegionAvail().x, GuiStyle::minPanelWidth);
+
     GuiStyle::childOuterStyle();
-    if (ImGui::BeginChild(
-            "##CodeBlockDetail", ImVec2(-1, -1), ImGuiChildFlags_Borders, GuiStyle::flagsBackMenu))
+    if (ImGui::BeginChild("##CodeBlockDetail",
+                          ImVec2(width, -1),
+                          ImGuiChildFlags_Borders,
+                          GuiStyle::flagsBackMenu))
     {
         bool testOngoing = m_data->testOngoing;
 

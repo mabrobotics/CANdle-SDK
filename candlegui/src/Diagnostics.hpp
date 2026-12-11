@@ -17,6 +17,7 @@ class Diagnostics
 
     // Dimensions
     float diagnosticsWindowWidth;
+    float diagnosticsMinPanelWidth = 400.f;
 
     std::string chosenIDstr              = "Select Your MD";
     bool        selectedMDForDiagnostics = false;

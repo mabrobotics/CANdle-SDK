@@ -15,8 +15,9 @@ void Diagnostics::drawDiagnosticsMenu()
     drawMDConfigurationMenu();
 
     ImGui::SameLine();
-    diagnosticsWindowWidth =
+    const float halfAvail =
         (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
+    diagnosticsWindowWidth = std::floor(std::max(halfAvail, diagnosticsMinPanelWidth));
     drawInfoMenu();
 
     ImGui::SameLine();
@@ -164,9 +165,11 @@ void Diagnostics::drawInfoMenu()
 
 void Diagnostics::drawErrorInfoMenu()
 {
+    const float width =
+        std::floor(std::max(ImGui::GetContentRegionAvail().x, GuiStyle::minPanelWidth));
     GuiStyle::childOuterStyle();
     if (ImGui::BeginChild("MD Error Menu",
-                          ImVec2(0, -1),
+                          ImVec2(width, -1),
                           ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY,
                           GuiStyle::flagsBackMenu))
     {

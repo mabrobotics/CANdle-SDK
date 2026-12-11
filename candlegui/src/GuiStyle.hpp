@@ -15,8 +15,9 @@ namespace GuiStyle
     inline float leftMenuPadding       = 30.f;
 
     // Windows dimensions
-    inline float leftMenuBarWidth  = 325.0f;
-    inline float middleWindowWidth = 1200.0f;
+    inline float           leftMenuBarWidth  = 325.0f;
+    inline float           middleWindowWidth = 1200.0f;
+    inline constexpr float minPanelWidth     = 315.0f;
 
     // Button sizes
     inline float smallButtonHeight  = 20.0f;

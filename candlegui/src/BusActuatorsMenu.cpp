@@ -293,9 +293,10 @@ void BusActuatorMenu::drawFoundOnBusMenu()
 
 void BusActuatorMenu::drawActionMenu()
 {
+    const float width = std::max<float>(ImGui::GetContentRegionAvail().x, GuiStyle::minPanelWidth);
     GuiStyle::childOuterStyle();
     if (ImGui::BeginChild(
-            "##Action Menu", ImVec2(0, 0), ImGuiChildFlags_Borders, GuiStyle::flagsBackMenu))
+            "##Action Menu", ImVec2(width, 0), ImGuiChildFlags_Borders, GuiStyle::flagsBackMenu))
     {
         ImGui::PushFont(nullptr, GuiStyle::headerFontSize);
         ImGui::Text("Action Menu");
