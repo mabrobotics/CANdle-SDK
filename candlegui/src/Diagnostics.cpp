@@ -105,7 +105,7 @@ void Diagnostics::drawInfoMenu()
                 ImGui::Text("Batch: %s", diagnostic.batch.c_str());
                 ImGui::Text("Manufactured: %s", diagnostic.manufactured.c_str());
             }
-            ImGui::Text("Shunt resistance: %f mOhm", diagnostic.shuntResistance);
+            ImGui::Text("Shunt resistance: %.1f mOhm", diagnostic.shuntResistance);
             ImGui::Text("GPIO Mode: %s", diagnostic.gpioModeON.c_str());
 
             ImGui::SeparatorText("CAN");
@@ -131,10 +131,13 @@ void Diagnostics::drawInfoMenu()
 
             ImGui::SeparatorText("AUX encoder");
             ImGui::Text("Auxilary encoder: %s", diagnostic.auxEncoder.c_str());
-            ImGui::Text("Calibration mode: %s", diagnostic.auxCalibrationMode.c_str());
-            ImGui::Text("Operation mode: %s", diagnostic.auxOperationMode.c_str());
-            ImGui::Text("Position: %.2f rad", diagnostic.auxPosition);
-            ImGui::Text("Velocity: %.1f rad/s", diagnostic.auxVelocity);
+            if (diagnostic.auxEncoderPresent)
+            {
+                ImGui::Text("Calibration mode: %s", diagnostic.auxCalibrationMode.c_str());
+                ImGui::Text("Operation mode: %s", diagnostic.auxOperationMode.c_str());
+                ImGui::Text("Position: %.2f rad", diagnostic.auxPosition);
+                ImGui::Text("Velocity: %.1f rad/s", diagnostic.auxVelocity);
+            }
 
             ImGui::SeparatorText("Motion");
             ImGui::Text("Max torque: %.2f Nm", diagnostic.maxTorque);
@@ -167,16 +170,59 @@ void Diagnostics::drawErrorInfoMenu()
                           ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY,
                           GuiStyle::flagsBackMenu))
     {
-        bool testOngoing = m_data->testOngoing;
+        bool         testOngoing          = m_data->testOngoing;
+        mab::canId_t currentlyDiagnosedID = m_data->selectedMDForDiagnostics;
+        ErrorsInfo_S errorInfo;
+        {
+            std::lock_guard<std::mutex> lock(m_data->mtx);
+            errorInfo = m_data->errorInfo_s;
+        }
 
         if (testOngoing)
             ImGui::BeginDisabled();
 
         ImGui::PushFont(nullptr, GuiStyle::headerFontSize);
-        ImGui::Text("Error Info");
+        ImGui::Text("Errors Info");
         ImGui::PopFont();
 
-        ImGui::Text("Main encoder");
+        if (currentlyDiagnosedID == 0)
+        {
+            ImGui::TextDisabled("Select an MD to see errors.");
+        }
+        else
+        {
+            auto drawStatus = [](const char* label, const StatusInfo_S& status)
+            {
+                if (!status.available)
+                {
+                    ImGui::TextDisabled("%s: N/A", label);
+                    return;
+                }
+                if (status.statusName == "NONE")
+                {
+                    ImGui::TextDisabled("%s: NONE", label);
+                    return;
+                }
+                static const ImVec4 colors[] = {
+                    GuiStyle::greenColor, GuiStyle::yellowColor, GuiStyle::redColor};
+                ImGui::Text("%s: 0x%X", label, status.info);
+                ImGui::SameLine();
+                ImGui::TextColored(colors[status.level], "(%s)", status.statusName.c_str());
+            };
+
+            drawStatus("Main encoder error", errorInfo.mainEncoder);
+            if (errorInfo.auxEncoderPresent)
+                drawStatus("Aux encoder error", errorInfo.auxEncoder);
+            drawStatus("Calibration status", errorInfo.calibration);
+            drawStatus("Bridge status", errorInfo.bridge);
+            drawStatus("Hardware status", errorInfo.hardware);
+            drawStatus("Communication status", errorInfo.communication);
+            drawStatus("Motion status", errorInfo.motion);
+            drawStatus("Misc status", errorInfo.misc);
+            drawStatus("Config status", errorInfo.config);
+
+            drawClearErrorsButton();
+        }
 
         if (testOngoing)
             ImGui::EndDisabled();
@@ -240,4 +286,14 @@ void Diagnostics::drawSelectMDButton()
 
     if (noMDs)
         ImGui::EndDisabled();
+}
+
+void Diagnostics::drawClearErrorsButton()
+{
+    GuiStyle::buttonStyle();
+    if (ImGui::Button("Clear Errors", ImVec2(0, GuiStyle::smallButtonHeight)))
+    {
+        m_data->buttonClearErrorsDiagnosedPressed = true;
+    }
+    GuiStyle::endButtonStyle();
 }

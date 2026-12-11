@@ -1144,6 +1144,7 @@ void GraphicInterface::drawSelectMDButton()
         if (ImGui::Selectable("None"))
         {
             std::lock_guard<std::mutex> lock(m_data->mtx);
+            m_data->chosenID   = 0;
             m_data->selectedMD = false;
         }
         char name[16];

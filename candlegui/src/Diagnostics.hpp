@@ -28,4 +28,5 @@ class Diagnostics
 
     // Buttons
     void drawSelectMDButton();
+    void drawClearErrorsButton();
 };

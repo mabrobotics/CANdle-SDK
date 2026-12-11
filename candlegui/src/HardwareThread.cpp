@@ -256,6 +256,79 @@ void HardwareThread::getDiagnostics(mab::canId_t id)
     }
 }
 
+void HardwareThread::getErrorInfo(mab::canId_t id)
+{
+    mab::MD* md = findMD(id);
+    if (md == nullptr)
+        return;
+
+    mab::MDRegisters_S& regs = md->m_mdRegisters;
+
+    auto status = [](const auto& result, const auto& reg) -> StatusInfo_S
+    {
+        StatusInfo_S statusInfo;
+
+        if (result.second != mab::MD::Error_t::OK)
+        {
+            statusInfo.level      = 2;
+            statusInfo.statusName = "Read failed";
+            return statusInfo;
+        }
+
+        statusInfo.info = reg.value;
+
+        std::string flags;
+        for (const auto& [key, item] : result.first)
+        {
+            if (!item.isSet())
+                continue;
+            if (!flags.empty())
+                flags += ", ";
+            flags += item.name;
+            statusInfo.level = item.isError ? 2 : std::max(statusInfo.level, 1);
+        }
+
+        statusInfo.statusName = flags.empty() ? "OK" : "Set flags: " + flags;
+        return statusInfo;
+    };
+
+    mab::version_ut firmware;
+    {
+        std::lock_guard<std::mutex> lock(m_data->mtx);
+        firmware = m_data->diagnostics_S.fwVersion;
+    }
+    bool newFirmware = isVersionAtLeast(firmware, 3, 0, 0);
+
+    md->setLogLevel(Logger::LogLevel_E::SILENT);
+
+    ErrorsInfo_S errors;
+    errors.auxEncoderPresent = regs.auxEncoder.value != 0;
+    errors.mainEncoder       = status(md->getMainEncoderStatus(), regs.mainEncoderStatus);
+    if (errors.auxEncoderPresent)
+        errors.auxEncoder = status(md->getOutputEncoderStatus(), regs.auxEncoderStatus);
+    errors.calibration   = status(md->getCalibrationStatus(), regs.calibrationStatus);
+    errors.bridge        = status(md->getBridgeStatus(), regs.bridgeStatus);
+    errors.hardware      = status(md->getHardwareStatus(), regs.hardwareStatus);
+    errors.communication = status(md->getCommunicationStatus(), regs.communicationStatus);
+    errors.motion        = status(md->getMotionStatus(), regs.motionStatus);
+
+    if (newFirmware)
+    {
+        errors.misc   = status(md->getMiscStatus(), regs.miscStatus);
+        errors.config = status(md->getConfigStatus(), regs.configStatus);
+    }
+    else
+    {
+        errors.misc.available   = false;
+        errors.config.available = false;
+    }
+
+    md->setLogLevel(Logger::LogLevel_E::ERROR_);
+
+    std::lock_guard<std::mutex> lock(m_data->mtx);
+    m_data->errorInfo_s = std::move(errors);
+}
+
 void HardwareThread::checkConnectionStatus(mab::MD& md, mab::canId_t chosenID)
 {
     bool selectedMD      = m_data->selectedMD;
@@ -787,7 +860,9 @@ void HardwareThread::candleLoop(std::atomic<bool>& isRunning)
         bool buttonSelectMDForDiagnosticsPressed =
             m_data->buttonSelectMDForDiagnosticsPressed.exchange(false);
         bool buttonClearErrorsPressed = m_data->buttonClearErrorsPressed.exchange(false);
-        bool buttonSavePressed        = m_data->buttonSavePressed.exchange(false);
+        bool buttonClearErrorsDiagnosedPressed =
+            m_data->buttonClearErrorsDiagnosedPressed.exchange(false);
+        bool buttonSavePressed = m_data->buttonSavePressed.exchange(false);
 
         {
             std::lock_guard<std::mutex> lock(m_data->mtx);
@@ -822,6 +897,7 @@ void HardwareThread::candleLoop(std::atomic<bool>& isRunning)
             lastSlowTime = statusNow;
 
         mab::MdMode_E currentMode;
+        mab::canId_t  currentDiagnosedMD = m_data->selectedMDForDiagnostics;
 
         currentMode = m_data->currentMode;
         chosenID    = m_data->chosenID;
@@ -993,7 +1069,18 @@ void HardwareThread::candleLoop(std::atomic<bool>& isRunning)
 
             if (buttonSelectMDForDiagnosticsPressed)
             {
-                getDiagnostics(m_data->selectedMDForDiagnostics);
+                getDiagnostics(currentDiagnosedMD);
+                getErrorInfo(currentDiagnosedMD);
+            }
+            else if (buttonClearErrorsDiagnosedPressed && currentDiagnosedMD != 0)
+            {
+                if (mab::MD* md = findMD(currentDiagnosedMD))
+                    md->clearErrors();
+                getErrorInfo(currentDiagnosedMD);
+            }
+            else if (currentDiagnosedMD != 0 && slowTick && !testStarted && !scriptRunning)
+            {
+                getErrorInfo(currentDiagnosedMD);
             }
 
             if (refreshStatus)
@@ -1053,7 +1140,7 @@ void HardwareThread::candleLoop(std::atomic<bool>& isRunning)
                     mdStatusLocal.push_back(status);
                 }
 
-                if (md.m_canId == chosenID)
+                if (md.m_canId == chosenID && selectedMD != false)
                 {
                     checkConnectionStatus(md, chosenID);
 

@@ -181,6 +181,7 @@ struct Diagnostics_S
     std::string auxOperationMode   = "NONE";
     float       auxPosition        = 0.0f;
     float       auxVelocity        = 0.0f;
+    bool        auxEncoderPresent  = true;
 
     // Motion
     float maxTorque       = 0.0f;
@@ -190,6 +191,28 @@ struct Diagnostics_S
     float posLimitMin     = 0.0f;
     float posLimitMax     = 0.0f;
     bool  positionLimitOn = false;
+};
+
+struct StatusInfo_S
+{
+    uint32_t    info       = 0;
+    std::string statusName = "NONE";
+    int         level      = 0;
+    bool        available  = true;
+};
+
+struct ErrorsInfo_S
+{
+    bool         auxEncoderPresent;
+    StatusInfo_S mainEncoder;
+    StatusInfo_S auxEncoder;
+    StatusInfo_S calibration;
+    StatusInfo_S bridge;
+    StatusInfo_S hardware;
+    StatusInfo_S communication;
+    StatusInfo_S motion;
+    StatusInfo_S misc;
+    StatusInfo_S config;
 };
 
 struct commonMemory_S
@@ -311,6 +334,7 @@ struct commonMemory_S
 
     // Diagnostics
     Diagnostics_S diagnostics_S;
+    ErrorsInfo_S  errorInfo_s;
 
     // Logging CLI
     std::shared_ptr<LogBuffer> loggerCli = std::make_shared<LogBuffer>();
@@ -331,6 +355,7 @@ struct commonMemory_S
     std::atomic<bool> buttonManualTestPressed{false};
     std::atomic<bool> buttonAutomaticTestPressed{false};
     std::atomic<bool> buttonClearErrorsPressed{false};
+    std::atomic<bool> buttonClearErrorsDiagnosedPressed{false};
     std::atomic<bool> buttonSavePressed{false};
 
     std::atomic<bool> updateParametersTest{false};

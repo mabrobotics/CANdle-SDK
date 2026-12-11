@@ -79,6 +79,7 @@ class HardwareThread
     mab::MD* findMD(mab::canId_t id);
     void     testMD(mab::MD& md);
     void     getDiagnostics(mab::canId_t id);
+    void     getErrorInfo(mab::canId_t id);
     void     checkConnectionStatus(mab::MD& md, mab::canId_t chosenID);
     void     checkQuickStatus(mab::MD& md);
     void     downloadParameters(mab::MD& md);
