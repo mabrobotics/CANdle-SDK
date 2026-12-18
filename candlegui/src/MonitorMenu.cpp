@@ -306,7 +306,7 @@ void MonitorMenu::drawLogCliMenu()
 
         LogBuffer& log = *m_data->loggerCli;
 
-        GuiStyle::buttonCloseStyle();
+        GuiStyle::buttonStyle();
         if (ImGui::Button("Clear"))
             logClear(log);
         GuiStyle::endButtonStyle();
