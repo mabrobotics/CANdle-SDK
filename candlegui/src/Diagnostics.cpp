@@ -56,7 +56,7 @@ void Diagnostics::drawInfoMenu()
                           ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY,
                           GuiStyle::flagsBackMenu))
     {
-        mab::canId_t  currentlyDiagnosedID = m_data->selectedMDForDiagnostics;
+        mab::canId_t  currentlyDiagnosedID = m_data->selectedMDForDiagnosticsID;
         Diagnostics_S diagnostic;
         {
             std::lock_guard<std::mutex> lock(m_data->mtx);
@@ -158,7 +158,7 @@ void Diagnostics::drawErrorInfoMenu()
                           ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY,
                           GuiStyle::flagsBackMenu))
     {
-        mab::canId_t currentlyDiagnosedID = m_data->selectedMDForDiagnostics;
+        mab::canId_t currentlyDiagnosedID = m_data->selectedMDForDiagnosticsID;
         ErrorsInfo_S errorInfo;
         {
             std::lock_guard<std::mutex> lock(m_data->mtx);
