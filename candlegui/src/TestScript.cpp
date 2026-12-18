@@ -95,8 +95,9 @@ void TestScript::drawMainScriptMenu()
         bool testOngoing        = m_data->testOngoing;
         bool instructionStarted = m_data->instructionOngoing;
         bool discoverOngoing    = m_data->discoverOngoing;
-        bool disabled           = testOngoing || instructionStarted || discoverOngoing;
-        bool clickedOnBlock     = false;
+        bool buttonEstopPressed = m_data->estopButtonPressed;
+        bool disabled = testOngoing || instructionStarted || discoverOngoing || buttonEstopPressed;
+        bool clickedOnBlock = false;
         int  moveFrom = -1, moveTo = -1, insertType = -1, insertAt = -1;
         int  hoverSlot   = -1;
         int  runningTask = -1;

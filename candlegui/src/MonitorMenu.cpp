@@ -57,7 +57,7 @@ void MonitorMenu::drawMonitorMenu()
 
 void MonitorMenu::drawActuatorMenu()
 {
-    float actuatorsMenuHeight = -(recordDataMenuHeight + ImGui::GetStyle().ItemSpacing.y);
+    float actuatorsMenuHeight = -(recordDataMenuHeight + ImGui::GetStyle().ItemSpacing.y / 2);
 
     GuiStyle::childOuterStyle();
     if (ImGui::BeginChild("Actuators Menu",
@@ -244,7 +244,9 @@ void MonitorMenu::drawLiveValuesMenu()
 
 void MonitorMenu::drawRecordDataMenu()
 {
-    bool availableToRecord = m_data->mdStatus.empty();
+    bool availableToRecord  = m_data->mdStatus.empty();
+    bool buttonEstopPressed = m_data->estopButtonPressed;
+    bool disabled           = availableToRecord || buttonEstopPressed;
 
     GuiStyle::childOuterStyle();
     if (ImGui::BeginChild("##Record Data Menu",
@@ -256,14 +258,12 @@ void MonitorMenu::drawRecordDataMenu()
         ImGui::Text("Record Data");
         ImGui::PopFont();
 
-        if (availableToRecord)
-            ImGui::BeginDisabled();
+        ImGui::BeginDisabled(disabled);
 
         drawRecordingButtons();
         drawExportButtons();
 
-        if (availableToRecord)
-            ImGui::EndDisabled();
+        ImGui::EndDisabled();
     }
     ImGui::EndChild();
     GuiStyle::endChildOuterStyle();

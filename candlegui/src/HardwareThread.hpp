@@ -62,6 +62,7 @@ class HardwareThread
     bool  readLiveValues(mab::MD& md, MDStatus_S& status);
 
     // MD Helpers
+    bool     previousEstopPressed = false;
     mab::MD* findMD(mab::canId_t id);
     void     testMD(mab::MD& md);
 

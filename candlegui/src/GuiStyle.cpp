@@ -138,6 +138,18 @@ void GuiStyle::buttonCloseStyle()
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(8.0f, 4.0f));
 }
 
+void GuiStyle::buttonEstopStyle(bool& flag)
+{
+    ImGui::PushStyleColor(ImGuiCol_Button, flag ? redColorPressed : redColor);
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, flag ? redColorPressed : mabColor);
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive, buttonColor);
+    ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(1.0f, 1.0f, 1.0f, 1.0f));
+
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, roundingFrameButton);
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(8.0f, 4.0f));
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, flag ? 2.0f : 0.0f);
+}
+
 void GuiStyle::checkboxStyle()
 {
     ImGui::PushStyleColor(ImGuiCol_CheckMark, mabColor);
@@ -228,6 +240,12 @@ void GuiStyle::endButtonImportantStyle()
 void GuiStyle::endButtonInvisibleStyle()
 {
     ImGui::PopStyleColor(3);
+    ImGui::PopStyleVar(3);
+}
+
+void GuiStyle::endButtonEstopStyle()
+{
+    ImGui::PopStyleColor(4);
     ImGui::PopStyleVar(3);
 }
 

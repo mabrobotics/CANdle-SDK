@@ -153,6 +153,7 @@ class GraphicInterface
     void drawTestScriptButton();
     void drawBusInfoButton();
     void drawDiagnosticsButton();
+    void drawEStopButton();
 
     void drawTestManualButton();
     void drawTestEndButton();

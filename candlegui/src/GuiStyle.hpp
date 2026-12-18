@@ -25,6 +25,7 @@ namespace GuiStyle
     inline float largeButtonHeight  = 40.0f;
 
     inline float decisionButtonWidth     = 120.0f;
+    inline float estopButtonWidth        = 120.0f;
     inline float leftMenuWideButtonWidth = leftMenuBarWidth - (leftMenuPadding * 2.0f);
 
     inline ImVec2 plotColorButtonSize = ImVec2(14.f, 14.f);
@@ -45,6 +46,8 @@ namespace GuiStyle
     inline const ImVec4 redColor    = ImVec4(0.70f, 0.25f, 0.25f, 1.0f);
     inline const ImVec4 yellowColor = ImVec4(0.9f, 0.8f, 0.2f, 1.0f);
     inline const ImVec4 greenColor  = ImVec4(0.30f, 0.80f, 0.40f, 1.0f);
+
+    inline const ImVec4 redColorPressed = ImVec4(0.70f, 0.25f, 0.25f, 0.75f);
 
     inline const ImVec4 mabColor        = ImVec4(1.0f, 0.468f, 0.0f, 1.0f);
     inline const ImVec4 mabColorHovered = ImVec4(1.0f, 0.468f, 0.0f, 0.5f);
@@ -75,6 +78,7 @@ namespace GuiStyle
     void buttonControlStyle();
     void buttonSetterStyle();
     void buttonCloseStyle();
+    void buttonEstopStyle(bool& flag);
     void checkboxStyle();
     void popupStyle();
     void tableStyle();
@@ -87,6 +91,7 @@ namespace GuiStyle
     void endButtonSelectStyle();
     void endButtonImportantStyle();
     void endButtonInvisibleStyle();
+    void endButtonEstopStyle();
     void endCheckboxStyle();
     void endPopupStyle();
     void endTableStyle();

@@ -57,8 +57,9 @@ void BusActuatorMenu::drawCANdleInfoMenu()
                           ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY,
                           GuiStyle::flagsBackMenu))
     {
-        bool testOngoing = m_data->testOngoing;
-        bool disabled    = testOngoing;
+        bool testOngoing        = m_data->testOngoing;
+        bool buttonEstopPressed = m_data->estopButtonPressed;
+        bool disabled           = testOngoing || buttonEstopPressed;
 
         ImGui::PushFont(nullptr, GuiStyle::headerFontSize);
         ImGui::Text("CANdle");

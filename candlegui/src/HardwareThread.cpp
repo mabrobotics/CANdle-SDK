@@ -906,6 +906,7 @@ void HardwareThread::candleLoop(std::atomic<bool>& isRunning)
         bool buttonClearErrorsDiagnosedPressed =
             m_data->buttonClearErrorsDiagnosedPressed.exchange(false);
         bool buttonSavePressed = m_data->buttonSavePressed.exchange(false);
+        bool estopPressed      = m_data->estopButtonPressed;
 
         {
             std::lock_guard<std::mutex> lock(m_data->mtx);
@@ -1077,7 +1078,19 @@ void HardwareThread::candleLoop(std::atomic<bool>& isRunning)
                 timeoutCounter = 0;
         }
 
-        if (candle != nullptr)
+        if (estopPressed && !previousEstopPressed)
+        {
+            m_data->testStarted        = false;
+            m_data->instructionStopped = true;
+
+            for (auto& md : mds)
+            {
+                md->disable();
+            }
+        }
+        previousEstopPressed = estopPressed;
+
+        if (candle != nullptr && !estopPressed)
         {
             if (buttonDiscoverMdPressed)
             {

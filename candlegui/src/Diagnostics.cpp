@@ -220,9 +220,10 @@ Buttons
 
 void Diagnostics::drawSelectMDButton()
 {
-    bool testOngoing = m_data->testOngoing;
-    bool noMDs       = m_data->mdStatus.empty();
-    bool disabled    = noMDs || testOngoing;
+    bool testOngoing        = m_data->testOngoing;
+    bool noMDs              = m_data->mdStatus.empty();
+    bool buttonEstopPressed = m_data->estopButtonPressed;
+    bool disabled           = noMDs || testOngoing || buttonEstopPressed;
 
     if (testOngoing)
     {

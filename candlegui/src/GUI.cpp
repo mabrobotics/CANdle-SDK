@@ -221,9 +221,9 @@ void GraphicInterface::drawMenuTopBar()
     GuiStyle::childOuterStyle();
     if (ImGui::BeginChild("TopBar", ImVec2(0.0f, topBarHeight), ImGuiChildFlags_None))
     {
-        float rightWidth         = 0.0f;
         float spacing            = ImGui::GetStyle().ItemSpacing.x;
         float currentWindowWidth = ImGui::GetContentRegionAvail().x;
+        float rightWidth         = GuiStyle::estopButtonWidth + spacing;
 
         bool showDiscover =
             m_data->discoverOngoing && ((currentPage == SelectedPage_E::MONITOR) ||
@@ -304,6 +304,9 @@ void GraphicInterface::drawMenuTopBar()
             ImGui::SameLine();
             drawTopCANdleStatusMenu();
         }
+
+        ImGui::SameLine();
+        drawEStopButton();
     }
     ImGui::EndChild();
     GuiStyle::endChildOuterStyle();
@@ -511,12 +514,12 @@ void GraphicInterface::drawLeftMenuBar()
     GuiStyle::childOuterStyle();
     if (ImGui::BeginChild("Left Menu", ImVec2(0, -spaceForTestMenu), ImGuiChildFlags_Borders))
     {
-        bool testOngoing = m_data->testOngoing;
+        bool testOngoing        = m_data->testOngoing;
+        bool buttonEstopPressed = m_data->estopButtonPressed;
+        bool disabled           = testOngoing || buttonEstopPressed;
 
-        if (testOngoing)
-        {
-            ImGui::BeginDisabled();
-        }
+        ImGui::BeginDisabled(disabled);
+
         drawDiscoverMDButton();
         drawSelectMDButton();
         drawSelectModeButton();
@@ -572,10 +575,7 @@ void GraphicInterface::drawLeftMenuBar()
             default:
                 break;
         }
-        if (testOngoing)
-        {
-            ImGui::EndDisabled();
-        }
+        ImGui::EndDisabled();
     }
     ImGui::EndChild();
     GuiStyle::endChildOuterStyle();
@@ -1022,17 +1022,30 @@ void GraphicInterface::drawDiagnosticsButton()
     }
 }
 
+void GraphicInterface::drawEStopButton()
+{
+    bool currentEstopState = m_data->estopButtonPressed;
+
+    GuiStyle::buttonEstopStyle(currentEstopState);
+    if (ImGui::Button("E-Stop", ImVec2(GuiStyle::estopButtonWidth, GuiStyle::largeButtonHeight)))
+    {
+        std::lock_guard<std::mutex> lock(m_data->mtx);
+        m_data->estopButtonPressed = !currentEstopState;
+    }
+    GuiStyle::endButtonEstopStyle();
+}
+
 void GraphicInterface::drawTestManualButton()
 {
     bool          selectedMode               = m_data->selectedMode;
     mab::MdMode_E currentMode                = m_data->currentMode;
     bool          buttonAutomaticTestPressed = m_data->buttonAutomaticTestPressed;
     bool          buttonManualTestPressed    = m_data->buttonManualTestPressed;
+    bool          buttonEstopPressed         = m_data->estopButtonPressed;
+    bool          disable = !selectedMode || currentMode == mab::MdMode_E::IDLE ||
+                            buttonAutomaticTestPressed || buttonEstopPressed;
 
-    if (!selectedMode || currentMode == mab::MdMode_E::IDLE || buttonAutomaticTestPressed)
-    {
-        ImGui::BeginDisabled();
-    }
+    ImGui::BeginDisabled(disable);
 
     GuiStyle::buttonImportantStyle(buttonManualTestPressed);
 
@@ -1062,29 +1075,25 @@ void GraphicInterface::drawTestManualButton()
             m_data->buttonManualTestPressed = false;
         }
     }
-
     ImGui::PopButtonRepeat();
 
-    if (!selectedMode || currentMode == mab::MdMode_E::IDLE || buttonAutomaticTestPressed)
-    {
-        ImGui::EndDisabled();
-    }
+    ImGui::EndDisabled();
 
     GuiStyle::endButtonImportantStyle();
 }
 
 void GraphicInterface::drawTestEndButton()
 {
+    mab::MdMode_E currentMode             = m_data->currentMode;
     bool          testStarted             = m_data->testStarted;
     bool          selectedMode            = m_data->selectedMode;
     bool          buttonManualTestPressed = m_data->buttonManualTestPressed;
+    bool          buttonEstopStart        = m_data->estopButtonPressed;
     bool          startCondition          = testStarted && !buttonManualTestPressed;
-    mab::MdMode_E currentMode             = m_data->currentMode;
+    bool disable = !selectedMode || currentMode == mab::MdMode_E::IDLE || buttonManualTestPressed ||
+                   buttonEstopStart;
 
-    if (!selectedMode || currentMode == mab::MdMode_E::IDLE || buttonManualTestPressed)
-    {
-        ImGui::BeginDisabled();
-    }
+    ImGui::BeginDisabled(disable);
 
     GuiStyle::buttonImportantStyle(startCondition);
 
@@ -1100,10 +1109,7 @@ void GraphicInterface::drawTestEndButton()
         m_data->buttonAutomaticTestPressed = true;
     }
 
-    if (!selectedMode || currentMode == mab::MdMode_E::IDLE || buttonManualTestPressed)
-    {
-        ImGui::EndDisabled();
-    }
+    ImGui::EndDisabled();
 
     GuiStyle::endButtonImportantStyle();
 }
@@ -1174,16 +1180,15 @@ void GraphicInterface::drawSelectMDButton()
             m_data->chosenID   = 0;
             m_data->selectedMD = false;
         }
-        char name[16];
+
         for (size_t i = 0; i < guiMDStatus.size(); i++)
         {
-            mab::canId_t id = guiMDStatus[i].id;
-
-            snprintf(name, sizeof(name), "MD%u", (unsigned)id);
+            mab::canId_t id   = guiMDStatus[i].id;
+            std::string  name = "MD" + std::to_string(id);
 
             bool isChosen = (chosenID == id);
 
-            if (ImGui::Selectable(name, isChosen))
+            if (ImGui::Selectable(name.c_str(), isChosen))
             {
                 std::lock_guard<std::mutex> lock(m_data->mtx);
                 m_data->chosenID              = id;
