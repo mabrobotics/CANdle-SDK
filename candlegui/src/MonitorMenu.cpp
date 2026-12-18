@@ -31,7 +31,8 @@ void MonitorMenu::drawMonitorMenu()
     {
         refreshMDStatus();
         drawActuatorMenu();
-        drawCanBusInfoMenu();
+        drawRecordDataMenu();
+        // drawCanBusInfoMenu(); TODO
     }
     ImGui::EndChild();
     ImGui::SameLine();
@@ -49,7 +50,6 @@ void MonitorMenu::drawMonitorMenu()
     if (ImGui::BeginChild(
             "Right Column Monitor", ImVec2(0, 0), ImGuiChildFlags_None, GuiStyle::flagsBackMenu))
     {
-        drawRecordDataMenu();
         drawLogCliMenu();
     }
     ImGui::EndChild();
@@ -57,17 +57,14 @@ void MonitorMenu::drawMonitorMenu()
 
 void MonitorMenu::drawActuatorMenu()
 {
+    float actuatorsMenuHeight = -(recordDataMenuHeight + ImGui::GetStyle().ItemSpacing.y);
+
     GuiStyle::childOuterStyle();
     if (ImGui::BeginChild("Actuators Menu",
-                          ImVec2(GuiStyle::leftMenuBarWidth, -canBusInfoBarHeight),
+                          ImVec2(GuiStyle::leftMenuBarWidth, actuatorsMenuHeight),
                           ImGuiChildFlags_Borders,
                           GuiStyle::flagsBackMenu))
     {
-        bool testOngoing = m_data->testOngoing;
-
-        if (testOngoing)
-            ImGui::BeginDisabled();
-
         ImGui::PushFont(nullptr, GuiStyle::headerFontSize);
         ImGui::Text("Actuators");
         ImGui::PopFont();
@@ -106,27 +103,23 @@ void MonitorMenu::drawActuatorMenu()
                     ImGui::TextColored(GuiStyle::redColor, "ERR");
             }
         }
-
-        if (testOngoing)
-        {
-            ImGui::EndDisabled();
-        }
     }
     ImGui::EndChild();
     GuiStyle::endChildOuterStyle();
 }
 
-void MonitorMenu::drawCanBusInfoMenu()
-{
-    GuiStyle::childOuterStyle();
-    if (ImGui::BeginChild(
-            "Can Bus Info Menu", ImVec2(0, 0), ImGuiChildFlags_Borders, GuiStyle::flagsBackMenu))
-    {
-        ImGui::Text("CAN Bus Info");
-    }
-    ImGui::EndChild();
-    GuiStyle::endChildOuterStyle();
-}
+// TODO
+// void MonitorMenu::drawCanBusInfoMenu()
+// {
+//     GuiStyle::childOuterStyle();
+//     if (ImGui::BeginChild(
+//             "Can Bus Info Menu", ImVec2(0, 0), ImGuiChildFlags_Borders, GuiStyle::flagsBackMenu))
+//     {
+//         ImGui::Text("CAN Bus Info");
+//     }
+//     ImGui::EndChild();
+//     GuiStyle::endChildOuterStyle();
+// }
 
 void MonitorMenu::drawPlotsMenu()
 {
