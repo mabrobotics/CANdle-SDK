@@ -45,11 +45,10 @@ void TestScript::drawSelectBlocksMenu()
                           ImGuiChildFlags_Borders,
                           GuiStyle::flagsBackMenu))
     {
-        bool testOngoing        = m_data->testOngoing;
         bool instructionStarted = m_data->instructionStarted;
-        bool disabled           = (testOngoing || instructionStarted);
-        if (disabled)
-            ImGui::BeginDisabled();
+        bool disabled           = instructionStarted;
+
+        ImGui::BeginDisabled(disabled);
 
         ImGui::PushFont(nullptr, GuiStyle::headerFontSize);
         ImGui::Text("Code Blocks Selection");
@@ -79,11 +78,7 @@ void TestScript::drawSelectBlocksMenu()
                 }
             }
         }
-
-        if (disabled)
-        {
-            ImGui::EndDisabled();
-        }
+        ImGui::EndDisabled();
     }
     ImGui::EndChild();
     GuiStyle::endChildOuterStyle();
@@ -100,11 +95,12 @@ void TestScript::drawMainScriptMenu()
         bool testOngoing        = m_data->testOngoing;
         bool instructionStarted = m_data->instructionOngoing;
         bool discoverOngoing    = m_data->discoverOngoing;
+        bool disabled           = testOngoing || instructionStarted || discoverOngoing;
         bool clickedOnBlock     = false;
         int  moveFrom = -1, moveTo = -1, insertType = -1, insertAt = -1;
-        int  hoverSlot = -1;
+        int  hoverSlot   = -1;
+        int  runningTask = -1;
 
-        int runningTask = -1;
         {
             std::lock_guard<std::mutex> lock(m_data->mtx);
             if (m_data->instructionOngoing)
@@ -112,22 +108,22 @@ void TestScript::drawMainScriptMenu()
         }
 
         ImGui::PushFont(nullptr, GuiStyle::headerFontSize);
+        const float offsetForText = (GuiStyle::mediumButtonHeight - ImGui::GetFontSize()) * 0.5f;
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0.0f, offsetForText));
+        ImGui::AlignTextToFramePadding();
+        ImGui::PopStyleVar();
         ImGui::Text("Create Your Instruction");
         ImGui::PopFont();
 
-        if (testOngoing || instructionStarted || discoverOngoing)
-            ImGui::BeginDisabled();
+        ImGui::BeginDisabled(disabled);
 
         ImGui::SameLine();
         drawStartInstructionButton();
 
-        if (testOngoing || instructionStarted || discoverOngoing)
-        {
-            ImGui::EndDisabled();
-        }
-
         ImGui::SameLine();
         drawStopInstructionButton();
+
+        ImGui::EndDisabled();
 
         if (ImGui::BeginChild(
                 "##ScriptBackground", ImGui::GetContentRegionAvail(), ImGuiChildFlags_None))
@@ -393,10 +389,10 @@ void TestScript::drawCodeDetailsMenu()
                           ImGuiChildFlags_Borders,
                           GuiStyle::flagsBackMenu))
     {
-        bool testOngoing = m_data->testOngoing;
+        bool instructionStarted = m_data->instructionStarted;
+        bool disabled           = instructionStarted;
 
-        if (testOngoing)
-            ImGui::BeginDisabled();
+        ImGui::BeginDisabled(disabled);
 
         ImGui::PushFont(nullptr, GuiStyle::headerFontSize);
         ImGui::Text("Code Block Details");
@@ -420,9 +416,7 @@ void TestScript::drawCodeDetailsMenu()
                 deleteAt = selected;
             GuiStyle::endButtonStyle();
         }
-
-        if (testOngoing)
-            ImGui::EndDisabled();
+        ImGui::EndDisabled();
     }
     ImGui::EndChild();
     GuiStyle::endChildOuterStyle();
