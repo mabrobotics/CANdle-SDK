@@ -47,6 +47,7 @@ class GraphicInterface
 
     float leftMenuBarHeight;
     float rightMenuBarWidth  = 250.0f;
+    float pageButtonsWidth   = 0.0f;
     float testMenuBarHeight  = 0.0f;
     float errorMenuBarHeight = 40.0f;
     float topBarHeight       = 40.0f;

@@ -221,24 +221,43 @@ void GraphicInterface::drawMenuTopBar()
     GuiStyle::childOuterStyle();
     if (ImGui::BeginChild("TopBar", ImVec2(0.0f, topBarHeight), ImGuiChildFlags_None))
     {
-        float rightWidth = 0.0f;
-        float spacing    = ImGui::GetStyle().ItemSpacing.x;
+        float rightWidth         = 0.0f;
+        float spacing            = ImGui::GetStyle().ItemSpacing.x;
+        float currentWindowWidth = ImGui::GetContentRegionAvail().x;
 
-        const bool discoverOngoing =
+        bool showDiscover =
             m_data->discoverOngoing && ((currentPage == SelectedPage_E::MONITOR) ||
                                         (currentPage == SelectedPage_E::TEST_SCRIPT));
-        const bool showRecording    = (currentPage == SelectedPage_E::TUNING);
-        const bool showCandleStatus = (currentPage != SelectedPage_E::BUS_INFO);
+        bool showRecording    = currentPage == SelectedPage_E::TUNING;
+        bool showCandleStatus = currentPage != SelectedPage_E::BUS_INFO;
 
-        if (discoverOngoing)
-            rightWidth += discoverOngoingWidth + spacing;
-        if (showRecording)
-            rightWidth += recordChildWidth + spacing;
         if (showCandleStatus)
-            rightWidth += candleStatusChildWidth + spacing;
+        {
+            showCandleStatus = pageButtonsWidth + rightWidth + candleStatusChildWidth + spacing <=
+                               currentWindowWidth;
+            if (showCandleStatus)
+                rightWidth += candleStatusChildWidth + spacing;
+        }
+
+        if (showRecording)
+        {
+            showRecording =
+                pageButtonsWidth + rightWidth + recordChildWidth + spacing <= currentWindowWidth;
+            if (showRecording)
+                rightWidth += recordChildWidth + spacing;
+        }
+
+        if (showDiscover)
+        {
+            showDiscover = pageButtonsWidth + rightWidth + discoverOngoingWidth + spacing <=
+                           currentWindowWidth;
+            if (showDiscover)
+                rightWidth += discoverOngoingWidth + spacing;
+        }
 
         if (ImGui::BeginChild("TopLeft", ImVec2(-rightWidth, 0.0f), ImGuiChildFlags_None))
         {
+            ImGui::BeginGroup();
             GuiStyle::buttonSelectStyle(currentPage == SelectedPage_E::TUNING);
             drawTuningButton();
             GuiStyle::endButtonSelectStyle();
@@ -262,10 +281,13 @@ void GraphicInterface::drawMenuTopBar()
             GuiStyle::buttonSelectStyle(currentPage == SelectedPage_E::DIAGNOSTICS);
             drawDiagnosticsButton();
             GuiStyle::endButtonSelectStyle();
+            ImGui::EndGroup();
+
+            pageButtonsWidth = ImGui::GetItemRectSize().x;
         }
         ImGui::EndChild();
 
-        if (discoverOngoing)
+        if (showDiscover)
         {
             ImGui::SameLine();
             drawDiscoverOngoingMenu();
