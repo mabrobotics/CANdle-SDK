@@ -58,9 +58,7 @@ void BusActuatorMenu::drawCANdleInfoMenu()
                           GuiStyle::flagsBackMenu))
     {
         bool testOngoing = m_data->testOngoing;
-
-        if (testOngoing)
-            ImGui::BeginDisabled();
+        bool disabled    = testOngoing;
 
         ImGui::PushFont(nullptr, GuiStyle::headerFontSize);
         ImGui::Text("CANdle");
@@ -74,7 +72,10 @@ void BusActuatorMenu::drawCANdleInfoMenu()
         {
             ImGui::Text("Interface");
             interfaceInfo();
+
+            ImGui::BeginDisabled(disabled);
             drawScanBusButton();
+            ImGui::EndDisabled();
         }
         ImGui::EndChild();
 
@@ -88,9 +89,6 @@ void BusActuatorMenu::drawCANdleInfoMenu()
             baudrateInfo();
         }
         ImGui::EndChild();
-
-        if (testOngoing)
-            ImGui::EndDisabled();
     }
     ImGui::EndChild();
     GuiStyle::endChildOuterStyle();
@@ -162,10 +160,6 @@ void BusActuatorMenu::drawTestGroupsMenu()
                           ImGuiChildFlags_Borders,
                           GuiStyle::flagsBackMenu))
     {
-        bool testOngoing = m_data->testOngoing;
-        if (testOngoing)
-            ImGui::BeginDisabled();
-
         ImGui::PushFont(nullptr, GuiStyle::headerFontSize);
         ImGui::Text("Test Groups");
         ImGui::PopFont();
@@ -184,11 +178,6 @@ void BusActuatorMenu::drawTestGroupsMenu()
             for (MDGroup_S& group : m_data->MDGroups)
                 group.isSelected = false;
         GuiStyle::endButtonStyle();
-
-        if (testOngoing)
-        {
-            ImGui::EndDisabled();
-        }
     }
     ImGui::EndChild();
     GuiStyle::endChildOuterStyle();

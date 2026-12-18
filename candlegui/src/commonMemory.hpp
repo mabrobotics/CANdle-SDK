@@ -328,8 +328,8 @@ struct commonMemory_S
     std::atomic<mab::MdMode_E> currentMode{mab::MdMode_E::IDLE};
     std::vector<MDStatus_S>    mdStatus;
     std::vector<MDGroup_S>     MDGroups;
-    mab::canId_t               chosenID                 = 0;
-    mab::canId_t               selectedMDForDiagnostics = 0;
+    mab::canId_t               chosenID                   = 0;
+    mab::canId_t               selectedMDForDiagnosticsID = 0;
     mab::CANdleDatarate_E      candleDatarate;
 
     // Diagnostics

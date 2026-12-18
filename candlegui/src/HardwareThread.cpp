@@ -940,7 +940,7 @@ void HardwareThread::candleLoop(std::atomic<bool>& isRunning)
             lastSlowTime = statusNow;
 
         mab::MdMode_E currentMode;
-        mab::canId_t  currentDiagnosedMD = m_data->selectedMDForDiagnostics;
+        mab::canId_t  currentDiagnosedMD = m_data->selectedMDForDiagnosticsID;
 
         currentMode = m_data->currentMode;
         chosenID    = m_data->chosenID;

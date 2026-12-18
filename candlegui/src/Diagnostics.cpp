@@ -38,19 +38,11 @@ void Diagnostics::drawMDConfigurationMenu()
                           ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY,
                           GuiStyle::flagsBackMenu))
     {
-        bool testOngoing = m_data->testOngoing;
-
-        if (testOngoing)
-            ImGui::BeginDisabled();
-
         ImGui::PushFont(nullptr, GuiStyle::headerFontSize);
         ImGui::Text("MD Configuration");
         ImGui::PopFont();
 
         drawSelectMDButton();
-
-        if (testOngoing)
-            ImGui::EndDisabled();
     }
     ImGui::EndChild();
     GuiStyle::endChildOuterStyle();
@@ -64,16 +56,12 @@ void Diagnostics::drawInfoMenu()
                           ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY,
                           GuiStyle::flagsBackMenu))
     {
-        bool          testOngoing          = m_data->testOngoing;
         mab::canId_t  currentlyDiagnosedID = m_data->selectedMDForDiagnostics;
         Diagnostics_S diagnostic;
         {
             std::lock_guard<std::mutex> lock(m_data->mtx);
             diagnostic = m_data->diagnostics_S;
         }
-
-        if (testOngoing)
-            ImGui::BeginDisabled();
 
         ImGui::PushFont(nullptr, GuiStyle::headerFontSize);
         ImGui::Text("Diagnostics");
@@ -155,9 +143,6 @@ void Diagnostics::drawInfoMenu()
                 ImGui::Text("Position limit: OFF");
             }
         }
-
-        if (testOngoing)
-            ImGui::EndDisabled();
     }
     ImGui::EndChild();
     GuiStyle::endChildOuterStyle();
@@ -173,16 +158,12 @@ void Diagnostics::drawErrorInfoMenu()
                           ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY,
                           GuiStyle::flagsBackMenu))
     {
-        bool         testOngoing          = m_data->testOngoing;
         mab::canId_t currentlyDiagnosedID = m_data->selectedMDForDiagnostics;
         ErrorsInfo_S errorInfo;
         {
             std::lock_guard<std::mutex> lock(m_data->mtx);
             errorInfo = m_data->errorInfo_s;
         }
-
-        if (testOngoing)
-            ImGui::BeginDisabled();
 
         ImGui::PushFont(nullptr, GuiStyle::headerFontSize);
         ImGui::Text("Errors Info");
@@ -226,9 +207,6 @@ void Diagnostics::drawErrorInfoMenu()
 
             drawClearErrorsButton();
         }
-
-        if (testOngoing)
-            ImGui::EndDisabled();
     }
     ImGui::EndChild();
     GuiStyle::endChildOuterStyle();
@@ -242,53 +220,61 @@ Buttons
 
 void Diagnostics::drawSelectMDButton()
 {
-    mab::canId_t chosenID = m_data->selectedMDForDiagnostics;
-    bool         noMDs    = m_data->mdStatus.empty();
+    bool testOngoing = m_data->testOngoing;
+    bool noMDs       = m_data->mdStatus.empty();
+    bool disabled    = noMDs || testOngoing;
+
+    if (testOngoing)
+    {
+        if (m_data->selectedMDForDiagnosticsID != m_data->chosenID)
+        {
+            m_data->selectedMDForDiagnosticsID          = m_data->chosenID;
+            m_data->buttonSelectMDForDiagnosticsPressed = true;
+        }
+        selectedMDForDiagnostics = true;
+    }
+
+    const mab::canId_t chosenID = m_data->selectedMDForDiagnosticsID;
 
     if (noMDs)
-    {
         chosenIDstr = "No MDs available.";
-        ImGui::BeginDisabled();
-    }
     else if (!selectedMDForDiagnostics)
-    {
         chosenIDstr = "Select Your MD";
-    }
+    else
+        chosenIDstr = "MD" + std::to_string(chosenID);
 
+    ImGui::BeginDisabled(disabled);
     GuiStyle::comboStyle("MD Select");
     ImGui::SetNextItemWidth(GuiStyle::leftMenuBarWidth - 2 * GuiStyle::leftMenuPadding);
     if (ImGui::BeginCombo("##MD Select Diagnostics", chosenIDstr.c_str()))
     {
         if (ImGui::Selectable("None"))
         {
-            m_data->selectedMDForDiagnostics = 0;
-            selectedMDForDiagnostics         = false;
+            m_data->selectedMDForDiagnosticsID = 0;
+            selectedMDForDiagnostics           = false;
         }
-        char name[16];
+
         for (size_t i = 0; i < m_data->mdStatus.size(); i++)
         {
-            mab::canId_t id = m_data->mdStatus[i].id;
+            const mab::canId_t id       = m_data->mdStatus[i].id;
+            const std::string  name     = "MD" + std::to_string(id);
+            bool               isChosen = (chosenID == id);
 
-            snprintf(name, sizeof(name), "MD%u", (unsigned)id);
-
-            bool isChosen = (chosenID == id);
-
-            if (ImGui::Selectable(name, isChosen))
+            if (ImGui::Selectable(name.c_str(), isChosen))
             {
                 chosenIDstr                                 = name;
-                m_data->selectedMDForDiagnostics            = id;
+                m_data->selectedMDForDiagnosticsID          = id;
                 m_data->buttonSelectMDForDiagnosticsPressed = true;
                 selectedMDForDiagnostics                    = true;
             }
             if (isChosen)
                 ImGui::SetItemDefaultFocus();
         }
+
         ImGui::EndCombo();
     }
     GuiStyle::endComboStyle();
-
-    if (noMDs)
-        ImGui::EndDisabled();
+    ImGui::EndDisabled();
 }
 
 void Diagnostics::drawClearErrorsButton()
