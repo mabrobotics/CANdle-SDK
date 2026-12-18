@@ -77,6 +77,7 @@ namespace GuiStyle
     void buttonMotionStyle();
     void buttonControlStyle();
     void buttonSetterStyle();
+    void buttonResizeStyle();
     void buttonCloseStyle();
     void buttonEstopStyle(bool& flag);
     void checkboxStyle();
@@ -112,4 +113,5 @@ namespace GuiStyle
                                float       step      = 0.0f,
                                float       step_fast = 0.0f,
                                const char* format    = "%.3f");
+    bool buttonResize(const char* id);
 }  // namespace GuiStyle

@@ -129,6 +129,15 @@ void GuiStyle::buttonSetterStyle()
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(8.0f, 4.0f));
 }
 
+void GuiStyle::buttonResizeStyle()
+{
+    ImGui::PushStyleColor(ImGuiCol_Button, transparent);
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, mabColor);
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive, mabColorHovered);
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, roundingFrameButton);
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(2.0f, 2.0f));
+}
+
 void GuiStyle::buttonCloseStyle()
 {
     ImGui::PushStyleColor(ImGuiCol_Button, redColor);
@@ -380,4 +389,40 @@ bool GuiStyle::buttonColorInputFloat(
     bool valueChanged = ImGui::InputFloat(label, v, step, step_fast, format);
     ImGui::PopStyleColor(3);
     return valueChanged;
+}
+
+bool GuiStyle::buttonResize(const char* id)
+{
+    buttonResizeStyle();
+    float size = ImGui::GetFrameHeight();
+    ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - size);
+    bool clicked = ImGui::Button(id, ImVec2(size, size));
+    endButtonStyle();
+
+    ImVec2 min = ImGui::GetItemRectMin();
+
+    float thickness = 1.0f;
+    float icon      = (float)(int)(size * 0.5f);
+    float head      = (float)(int)(icon * 0.45f);
+    float left      = (float)(int)(min.x + (size - icon) * 0.5f);
+    float top       = (float)(int)(min.y + (size - icon) * 0.5f);
+    float right     = left + icon;
+    float bottom    = top + icon;
+
+    ImU32       color = ImGui::GetColorU32(ImGuiCol_Text);
+    ImDrawList* draw  = ImGui::GetWindowDrawList();
+
+    float c = thickness * 0.5f;
+    draw->AddLine(ImVec2(left + c - 0.5f, bottom - c - 0.5f),
+                  ImVec2(right - c - 0.5f, top + c - 0.5f),
+                  color,
+                  thickness + 0.5f);
+
+    draw->AddRectFilled(ImVec2(right - head, top), ImVec2(right, top + thickness), color);
+    draw->AddRectFilled(ImVec2(right - thickness, top), ImVec2(right, top + head), color);
+
+    draw->AddRectFilled(ImVec2(left, bottom - thickness), ImVec2(left + head, bottom), color);
+    draw->AddRectFilled(ImVec2(left, bottom - head), ImVec2(left + thickness, bottom), color);
+
+    return clicked;
 }
