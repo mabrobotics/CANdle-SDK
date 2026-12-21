@@ -2,8 +2,10 @@
 
 #include "MD_strings.hpp"
 #include "eds_selection.hpp"
+#include <cctype>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <cstdlib>
 #include <ios>
 #include <memory>
@@ -1141,9 +1143,27 @@ namespace mab
                                     readableRegisters.legacyHardwareVersion.value)
                                     .value_or("Unknown")
                              << std::endl;
-                    m_logger << "- batch: " << std::string(readableRegisters.productionBatch.value)
-                             << std::endl;
-                    std::string manufactured(readableRegisters.productionDate.value);
+                    // fixed-size char registers need not be terminated nor programmed
+                    auto regString = [](const char* v, size_t n)
+                    {
+                        std::string s(v, strnlen(v, n));
+                        for (char c : s)
+                            if (!isprint((u8)c))
+                                return std::string();
+                        return s;
+                    };
+                    std::string batch = regString(readableRegisters.productionBatch.value,
+                                                  sizeof(readableRegisters.productionBatch.value));
+                    m_logger << "- batch: " << (batch.empty() ? "NONE" : batch) << std::endl;
+                    // 12-byte MCU unique ID printed as hex
+                    char uid[2 * sizeof(readableRegisters.uniqueID.value) + 1] = {0};
+                    for (size_t i = 0; i < sizeof(readableRegisters.uniqueID.value); i++)
+                        snprintf(
+                            uid + 2 * i, 3, "%02X", (u8)readableRegisters.uniqueID.value[i]);
+                    m_logger << "- UID: " << uid << std::endl;
+                    std::string manufactured = regString(
+                        readableRegisters.productionDate.value,
+                        sizeof(readableRegisters.productionDate.value));
                     if (manufactured.size() >= 6)
                     {
                         manufactured.insert(4, ".").insert(2, ".");
