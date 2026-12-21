@@ -1320,20 +1320,21 @@ namespace mab
                             MDAuxEncoderModeValue_S::toNumeric("DUAL"))
                         {
                             m_logger << "[DUAL Encoder]" << std::endl;
-                            // The absolute range spans one full turn of the main gear wheel
-                            const f32 absPositionMax =
-                                2.f * M_PI * readableRegisters.dualEncoderTeethMain.value;
-                            m_logger << " - abs position: " << std::setprecision(2)
-                                     << readableRegisters.dualEncoderAbsPosition.value
-                                     << " rad, max: ~" << std::setprecision(2) << absPositionMax
-                                     << ", " << std::setprecision(1)
-                                     << (readableRegisters.dualEncoderAbsPosition.value /
-                                         absPositionMax) *
-                                            100.f
-                                     << "%%" << std::endl;
                             m_logger << " - gear ratio (m/a): "
                                      << readableRegisters.dualEncoderTeethMain.value << "/"
                                      << readableRegisters.dualEncoderTeethAux.value << std::endl;
+                            // The absolute range spans one full turn of the main gear wheel
+                            const f32 absPositionMax =
+                                2.f * M_PI * readableRegisters.dualEncoderTeethMain.value;
+                            if (absPositionMax != 0.f)
+                                m_logger << " - abs position: " << std::setprecision(2)
+                                         << readableRegisters.dualEncoderAbsPosition.value
+                                         << " rad, max: ~" << std::setprecision(2) << absPositionMax
+                                         << ", " << std::setprecision(1)
+                                         << (readableRegisters.dualEncoderAbsPosition.value /
+                                             absPositionMax) *
+                                                100.f
+                                         << "%%" << std::endl;
                         }
                     }
                 }
