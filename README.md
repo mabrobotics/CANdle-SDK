@@ -257,6 +257,7 @@ Example programs demonstrating MD and PDS usage are in [examples/cpp](examples/c
 |---|---|
 | `app_template` | Starting point for your own application: discovers all MDs and PDSes and periodically prints MD position/velocity and PDS bus voltage. |
 | `md_impedance` | Finds the first MD on the bus and moves it 5 rad from its current position in impedance mode. |
+| `md_impedance_quick` | Same movement driven by the quick write frame (0x40): one transfer sets the impedance target and returns position, velocity and torque. |
 | `md_register_access` | Reads and writes MD registers, including several registers in one request. |
 | `md_status` | Reads all MD status registers and prints the decoded flags, like `candletool md info`. |
 | `mdco_speed_loop` | Runs an MD over CANopen in Cyclic Sync Velocity mode for 10 s, printing its position. |

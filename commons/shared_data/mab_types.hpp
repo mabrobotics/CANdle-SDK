@@ -91,6 +91,7 @@ namespace mab
         Idle               = 0,
         ProfilePosition    = 1,
         ProfileVelocity    = 3,
+        Homing             = 6,
         CyclicSyncPosition = 8,
         CyclicSyncVelocity = 9,
     };

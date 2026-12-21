@@ -39,6 +39,10 @@ namespace mab
     /// @brief Check a firmware version against a minimum
     bool isVersionAtLeast(version_ut fwVersion, int major, int minor, int rev);
 
+    /// @brief Whether a drive running mdFirmware has a feature introduced in
+    /// minimalSupportedFirmware. MD and MDCO share the register set, so one version covers both
+    bool isSupported(version_ut mdFirmware, version_ut minimalSupportedFirmware);
+
     /// @brief Ask the user a "Continue? [y/N]" question on stdin
     /// @return true when the user answered y/Y
     bool userConfirm();
@@ -89,6 +93,13 @@ namespace mab
 
     /// @brief Print the error summary of md info and mdco info
     void printStatusSummary(Logger& log, const DriveStatus_S& status);
+
+    /// @brief Bits of the homing status, 0x080F on MD and 0x2022:0B on MDCO
+    constexpr u32 HOMING_IN_PROGRESS_BIT = 1u << 30;
+    constexpr u32 HOMING_HOMED_BIT       = 1u << 31;
+
+    /// @brief Decode the homing status bitfield into a readable flag list
+    std::string homingStatusToString(u32 status);
 
     /// @brief this struct will be used to share information across CANdleTool
     struct CANdleToolCtx_S

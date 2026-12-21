@@ -38,8 +38,16 @@ namespace mab
                                                    MDUserGpioConfigurationValue_S::toReadable};
             static const CfgEnum_S torqueSensor = {MDTorqueSensorType_S::toNumeric,
                                                    MDTorqueSensorType_S::toReadable};
+            static const CfgEnum_S homingMode   = {MDHomingModeValue_S::toNumeric,
+                                                   MDHomingModeValue_S::toReadable};
+            static const CfgEnum_S homingDir    = {MDHomingDirValue_S::toNumeric,
+                                                   MDHomingDirValue_S::toReadable};
             switch (mdReg)
             {
+                case 0x070:
+                    return &homingMode;
+                case 0x074:
+                    return &homingDir;
                 case 0x01E:
                     return &motorCalibration;
                 case 0x020:
@@ -70,8 +78,10 @@ namespace mab
             UNIT_COUNT
         };
 
-        CfgUnit_E unitOf(u16 coIndex)
+        CfgUnit_E unitOf(u16 coIndex, u8 coSubindex)
         {
+            if (coIndex == 0x2013)  // homing parameters: torque is handled on its own
+                return coSubindex == 0x02 ? UNIT_POSITION : UNIT_NONE;
             switch (coIndex)
             {
                 case 0x6075:  // motor rated current
@@ -83,6 +93,7 @@ namespace mab
                 case 0x606D:  // velocity window
                 case 0x6080:  // max motor speed
                 case 0x6081:  // profile velocity
+                case 0x6099:  // homing speeds
                     return UNIT_VELOCITY;
                 case 0x6083:  // profile acceleration
                 case 0x6084:  // profile deceleration
@@ -115,6 +126,56 @@ namespace mab
                     return i;
             }
             return CFG_MAP_SIZE;
+        }
+
+        size_t rowOfMdReg(u16 mdReg)
+        {
+            for (size_t i = 0; i < CFG_MAP_SIZE; i++)
+            {
+                if (CFG_MAP[i].mdReg == mdReg)
+                    return i;
+            }
+            return CFG_MAP_SIZE;
+        }
+
+        // ---- Homing ------------------------------------------------------------------------
+        // The file holds the mode and the direction separately, as MD does. CiA402 folds them
+        // into one manufacturer specific homing method, the sign of the pair is the direction
+
+        constexpr u16 MD_REG_HOMING_MODE = 0x070;
+        constexpr u16 MD_REG_HOMING_DIR  = 0x074;
+
+        /// @brief Homing method of 0x6098 for a mode and direction, 0 when homing is disabled
+        /// (CiA402: no homing method assigned)
+        i8 homingMethodOf(u32 mode, u32 dir)
+        {
+            if (mode != 1 && mode != 2)
+                return 0;
+            return (i8)(-(i32)(2 * (mode - 1) + (dir == 0 ? 2 : 1)));
+        }
+
+        /// @brief Mode and direction a homing method stands for, false for an unknown method
+        bool homingModeOf(i8 method, u32& mode, u32& dir)
+        {
+            if (method > -1 || method < -4)
+                return false;
+            const u32 pair = (u32)(-method) - 1;
+            mode           = pair / 2 + 1;
+            dir            = (pair % 2) == 0 ? 1 : 0;
+            return true;
+        }
+
+        /// @brief Rated torque the homing torque is expressed in permille of, as writeLimit
+        /// uses it: max torque stands in when no rated torque is configured
+        double cfgRatedTorque(const CfgValues_S& cfg)
+        {
+            const size_t ratedRow = rowOf(0x6076);
+            const size_t limitRow = rowOf(0x6072);
+            if (ratedRow < CFG_MAP_SIZE && cfgIsSet(CFG_MAP[ratedRow], cfg.value[ratedRow]))
+                return std::strtod(cfg.value[ratedRow].c_str(), nullptr);
+            if (limitRow < CFG_MAP_SIZE && cfgIsSet(CFG_MAP[limitRow], cfg.value[limitRow]))
+                return std::strtod(cfg.value[limitRow].c_str(), nullptr);
+            return 0.0;
         }
 
         /// @brief SI value of one drive count for every unit, taken from the .eds
@@ -397,7 +458,7 @@ namespace mab
                 cfg.value[i]     = entry.defaultValue;
                 cfg.isDefault[i] = true;
             }
-            else
+            else if (!(entry.flags & CFG_OPTIONAL))
                 log.warn("Key %s.%s not found in configuration file. Skipping.",
                          entry.section,
                          entry.key);
@@ -568,10 +629,11 @@ namespace mab
             EDSEntry* obj = findObject(od, entry.coIndex, entry.coSubindex);
             if (obj == nullptr)
             {
-                log.warn("%s.%s has no object 0x%04X in this .eds, skipping",
-                         entry.section,
-                         entry.key,
-                         entry.coIndex);
+                if (!(entry.flags & CFG_OPTIONAL))
+                    log.warn("%s.%s has no object 0x%04X in this .eds, skipping",
+                             entry.section,
+                             entry.key,
+                             entry.coIndex);
                 continue;
             }
             const std::optional<std::string> raw = cfgToRaw(entry, cfg.value[i]);
@@ -592,7 +654,45 @@ namespace mab
             }
 
             std::string     value = raw.value();
-            const CfgUnit_E unit  = unitOf(entry.coIndex);
+            if (entry.coIndex == 0x6098)
+            {
+                const size_t                     dirRow = rowOfMdReg(MD_REG_HOMING_DIR);
+                const std::optional<std::string> dirRaw =
+                    dirRow < CFG_MAP_SIZE ? cfgToRaw(CFG_MAP[dirRow], cfg.value[dirRow])
+                                          : std::nullopt;
+                const i8 method = homingMethodOf(
+                    (u32)std::strtoul(value.c_str(), nullptr, 10),
+                    dirRaw.has_value() ? (u32)std::strtoul(dirRaw->c_str(), nullptr, 10) : 0);
+                value = std::to_string((int)method);  // 0: no homing method assigned
+            }
+            if (entry.coIndex == 0x2013 && entry.coSubindex == 0x01)
+            {
+                // the homing torque is permille of the rated torque, the file holds it in Nm
+                const double rated = cfgRatedTorque(cfg);
+                if (rated <= 0.0)
+                {
+                    log.error("%s.%s needs motor.rated torque or limits.max torque",
+                              entry.section,
+                              entry.key);
+                    ok = false;
+                    continue;
+                }
+                const long long permille =
+                    std::llround(std::strtod(value.c_str(), nullptr) * 1000.0 / rated);
+                if (!fitsType(*obj, permille))
+                {
+                    log.error("%s.%s = %s does not fit object 0x%04X as permille of %g Nm",
+                              entry.section,
+                              entry.key,
+                              value.c_str(),
+                              entry.coIndex,
+                              rated);
+                    ok = false;
+                    continue;
+                }
+                value = std::to_string(permille);
+            }
+            const CfgUnit_E unit = unitOf(entry.coIndex, entry.coSubindex);
             if (unit != UNIT_NONE)
             {
                 const long long counts =
@@ -630,10 +730,11 @@ namespace mab
             EDSEntry* obj = findObject(od, entry.coIndex, entry.coSubindex);
             if (obj == nullptr)
             {
-                log.warn("%s.%s has no object 0x%04X in this .eds, skipping",
-                         entry.section,
-                         entry.key,
-                         entry.coIndex);
+                if (!(entry.flags & CFG_OPTIONAL))
+                    log.warn("%s.%s has no object 0x%04X in this .eds, skipping",
+                             entry.section,
+                             entry.key,
+                             entry.coIndex);
                 continue;
             }
             if (entry.coIndex == 0x6091)
@@ -643,15 +744,38 @@ namespace mab
             }
             if (mdco.readSDO(*obj) != MDCO::Error_t::OK)
             {
-                log.error("Could not read %s.%s from object 0x%04X",
-                          entry.section,
-                          entry.key,
-                          entry.coIndex);
+                if (!(entry.flags & CFG_OPTIONAL))
+                    log.error("Could not read %s.%s from object 0x%04X",
+                              entry.section,
+                              entry.key,
+                              entry.coIndex);
                 continue;
             }
 
-            std::string     raw  = obj->getAsString();
-            const CfgUnit_E unit = unitOf(entry.coIndex);
+            std::string raw = obj->getAsString();
+            if (entry.coIndex == 0x6098)
+            {
+                // one object, two keys: the method carries the mode and the direction
+                u32          mode = 0, dir = 0;
+                const size_t dirRow = rowOfMdReg(MD_REG_HOMING_DIR);
+                const i8     method = (i8)std::strtol(raw.c_str(), nullptr, 10);
+                if (method != 0 && !homingModeOf(method, mode, dir))
+                    continue;  // a method the drive implements but the file cannot express
+                cfg.value[i] = cfgFromRaw(entry, std::to_string(mode));
+                if (dirRow < CFG_MAP_SIZE && method != 0)
+                    cfg.value[dirRow] = cfgFromRaw(CFG_MAP[dirRow], std::to_string(dir));
+                continue;
+            }
+            if (entry.coIndex == 0x2013 && entry.coSubindex == 0x01)
+            {
+                const std::optional<double> rated = readNumber(mdco, od, 0x6076);
+                if (!rated.has_value())
+                    continue;
+                cfg.value[i] = formatSi(std::strtod(raw.c_str(), nullptr) / 1000.0 * rated.value() *
+                                        scale[UNIT_MILLI]);
+                continue;
+            }
+            const CfgUnit_E unit = unitOf(entry.coIndex, entry.coSubindex);
             if (unit != UNIT_NONE)
                 raw = formatSi(std::strtod(raw.c_str(), nullptr) * scale[unit]);
             if (ratedOf(entry.coIndex) != 0)

@@ -40,6 +40,9 @@ namespace mab
         /// @brief Helper buffer for storing MD status information
         MDStatus m_status;
 
+        /// @brief The last quick (0x40) write response, see writeRegistersQuick
+        MdQuickResponse_S m_quickResponse;
+
         std::optional<u32> m_timeout;
 
         /// @brief Possible errors present in this class
@@ -363,16 +366,24 @@ namespace mab
             frame.reserve(frame.size() + payload.size());
             for (auto byte : payload)
                 frame.push_back(byte);
-            auto        readRegResult = transferCanFrame(frame, frame.size());
-            MdFrameId_E frameId       = (MdFrameId_E)readRegResult.first.at(0);
-            if (readRegResult.second != candleTypes::Error_t::OK)
+            auto readRegResult = transferCanFrame(frame, frame.size());
+            // A drive that did not answer leaves no response, so it is checked before it is read
+            if (readRegResult.second != candleTypes::Error_t::OK || readRegResult.first.empty())
             {
                 m_log.error("Error while reading register!");
                 return std::pair<Error_t, MdRegisterAccessErrorCode>(
                     Error_t::TRANSFER_FAILED, MdRegisterAccessErrorCode::NONE);
             }
-            else if (frameId == MdFrameId_E::RESPONSE_ERROR)
+            MdFrameId_E frameId = (MdFrameId_E)readRegResult.first.at(0);
+            if (frameId == MdFrameId_E::RESPONSE_ERROR)
             {
+                // the error frame is 4 bytes: id, code, then the register address
+                if (readRegResult.first.size() < 4)
+                {
+                    m_log.error("Truncated register error response!");
+                    return std::pair<Error_t, MdRegisterAccessErrorCode>(
+                        Error_t::TRANSFER_FAILED, MdRegisterAccessErrorCode::NONE);
+                }
                 // communication ok, but there was problem with parsing/data format/handing
                 mab::MdRegisterAccessErrorCode code =
                     (mab::MdRegisterAccessErrorCode)readRegResult.first.at(1);
@@ -509,27 +520,9 @@ namespace mab
 
             // Check has already been performed in the variadic template version if coming from
             // there Double-check here for direct tuple calls
-            bool        hasReadOnlyRegister = false;
-            std::string readOnlyRegNames;
-            std::apply(
-                [&](auto&&... reg)
-                {
-                    ((hasReadOnlyRegister |=
-                      (reg.m_accessLevel == RegisterAccessLevel_E::RO)
-                          ? (readOnlyRegNames.append(readOnlyRegNames.empty() ? "" : ", ")
-                                 .append(std::string(reg.m_name)),
-                             true)
-                          : false),
-                     ...);
-                },
-                regs);
-
-            if (hasReadOnlyRegister)
-            {
-                std::string errMsg = "Attempt to write to read-only registers: " + readOnlyRegNames;
-                m_log.error(errMsg.c_str());
-                return Error_t::REQUEST_INVALID;
-            }
+            Error_t accessError = checkWriteAccess(regs);
+            if (accessError != Error_t::OK)
+                return accessError;
 
             std::vector<u8> frame;
             frame.push_back((u8)MdFrameId_E::WRITE_REGISTER);
@@ -539,13 +532,25 @@ namespace mab
             for (auto byte : payload)
                 frame.push_back(byte);
             auto readRegResult = transferCanFrame(frame, frame.size());
+            // A drive that did not answer leaves no response, so it is checked before it is read
+            if (readRegResult.second != candleTypes::Error_t::OK || readRegResult.first.empty())
+            {
+                m_log.error("Error while writing register!");
+                return Error_t::TRANSFER_FAILED;
+            }
 
             MdFrameId_E frameId = (MdFrameId_E)readRegResult.first.at(0);
 
             if (frameId == MdFrameId_E::RESPONSE_LEGACY || frameId == MdFrameId_E::WRITE_REGISTER)
-                return Error_t::OK;  // TODO: Possible do smth with received data?
+                return Error_t::OK;
             else if (frameId == MdFrameId_E::RESPONSE_ERROR)
             {
+                // the error frame is 4 bytes: id, code, then the register address
+                if (readRegResult.first.size() < 4)
+                {
+                    m_log.error("Truncated register error response!");
+                    return Error_t::TRANSFER_FAILED;
+                }
                 // communication ok, but there was problem with parsing/data format/handing
                 mab::MdRegisterAccessErrorCode code =
                     (mab::MdRegisterAccessErrorCode)readRegResult.first.at(1);
@@ -560,6 +565,128 @@ namespace mab
                 m_log.error("Error in the register write response!");
                 return Error_t::TRANSFER_FAILED;
             }
+        }
+
+        /// @brief Refuse a write that would touch a read-only register
+        /// @param regs Tuple of register references about to be written
+        /// @return REQUEST_INVALID when any of them is read-only
+        template <class... T>
+        inline Error_t checkWriteAccess(std::tuple<MDRegisterEntry_S<T>&...>& regs) const
+        {
+            std::string readOnlyRegNames;
+            std::apply(
+                [&](auto&&... reg)
+                {
+                    ((reg.m_accessLevel == RegisterAccessLevel_E::RO
+                          ? (void)readOnlyRegNames.append(readOnlyRegNames.empty() ? "" : ", ")
+                                .append(std::string(reg.m_name))
+                          : (void)0),
+                     ...);
+                },
+                regs);
+
+            if (!readOnlyRegNames.empty())
+            {
+                m_log.error("Attempt to write to read-only registers: %s",
+                            readOnlyRegNames.c_str());
+                return Error_t::REQUEST_INVALID;
+            }
+            return Error_t::OK;
+        }
+
+        /// @brief Write register to MD memory using the quick write frame (0x40)
+        /// @tparam T Register entry underlying type (should be deducible)
+        /// @param reg Register entry reference to be written
+        /// @return Default response of the MD and error on failure
+        template <class T>
+        inline std::pair<MdQuickResponse_S, Error_t> writeRegisterQuick(MDRegisterEntry_S<T>& reg)
+        {
+            auto regTuple = std::tuple<MDRegisterEntry_S<T>&>(reg);
+            return writeRegistersQuick(regTuple);
+        }
+
+        /// @brief Write registers to MD memory using the quick write frame (0x40)
+        /// @tparam ...T Register entry underlying type (should be deducible)
+        /// @param ...regs Register references to be written
+        /// @return Default response of the MD and error on failure
+        template <class... T>
+        inline std::pair<MdQuickResponse_S, Error_t> writeRegistersQuick(
+            MDRegisterEntry_S<T>&... regs)
+        {
+            auto tuple = std::tuple<MDRegisterEntry_S<T>&...>(regs...);
+            return writeRegistersQuick(tuple);
+        }
+
+        /// @brief Write registers to MD memory using the quick write frame (0x40)
+        /// @details Unlike MdFrameId_E::WRITE_REGISTER (0x42), the MD answers 0x40 with its
+        /// default response - a fixed frame carrying position, velocity, torque, quick status and
+        /// motor temperature (see MdQuickResponse_S)
+        /// @tparam ...T Register entry underlying type (should be deducible)
+        /// @param regs Tuple of register references to be written
+        /// @return Default response of the MD and error on failure
+        template <class... T>
+        inline std::pair<MdQuickResponse_S, Error_t> writeRegistersQuick(
+            std::tuple<MDRegisterEntry_S<T>&...>& regs)
+        {
+            m_log.debug("Writing registers (quick frame)...");
+            std::apply([&](auto&&... reg)
+                       { ((m_log.debug("Register %s", reg.m_name.data())), ...); },
+                       regs);
+
+            MdQuickResponse_S response;
+
+            Error_t accessError = checkWriteAccess(regs);
+            if (accessError != Error_t::OK)
+                return {response, accessError};
+
+            std::vector<u8> frame;
+            frame.push_back((u8)MdFrameId_E::WRITE_REGISTER_LEGACY);
+            frame.push_back((u8)0x0);
+            std::vector<u8> payload = serializeMDRegisters(regs);
+            frame.reserve(frame.size() + payload.size());
+            for (auto byte : payload)
+                frame.push_back(byte);
+
+            auto writeRegResult = transferCanFrame(frame, MD_QUICK_RESPONSE_SIZE);
+            // the MD stays silent when the write did not succeed
+            if (writeRegResult.second != candleTypes::Error_t::OK || writeRegResult.first.empty())
+            {
+                m_log.error("Error while writing registers!");
+                return {response, Error_t::TRANSFER_FAILED};
+            }
+
+            MdFrameId_E frameId = (MdFrameId_E)writeRegResult.first.at(0);
+            if (frameId != MdFrameId_E::RESPONSE_LEGACY)
+            {
+                m_log.error("Unexpected response frame id 0x%02X for quick register write!",
+                            (u8)frameId);
+                return {response, Error_t::TRANSFER_FAILED};
+            }
+
+            if (!deserializeMdQuickResponse(writeRegResult.first, response))
+            {
+                m_log.error("Quick register write response too short!");
+                return {response, Error_t::TRANSFER_FAILED};
+            }
+
+            // mirror the response into the register buffer, so it holds the freshest state of the
+            // drive without a separate read (aliased register names are kept in sync)
+            m_quickResponse                         = response;
+            m_mdRegisters.quickStatus.value         = response.quickStatus;
+            m_mdRegisters.motorTemperature.value    = (f32)response.motorTemperature;
+            m_mdRegisters.position.value            = response.mainEncoderPosition;
+            m_mdRegisters.mainEncoderPosition.value = response.mainEncoderPosition;
+            m_mdRegisters.velocity.value            = response.mainEncoderVelocity;
+            m_mdRegisters.mainEncoderVelocity.value = response.mainEncoderVelocity;
+            m_mdRegisters.torque.value              = response.motorTorque;
+            m_mdRegisters.motorTorque.value         = response.motorTorque;
+            if (response.hasOutputEncoderData)
+            {
+                m_mdRegisters.auxEncoderPosition.value = response.outputEncoderPosition;
+                m_mdRegisters.auxEncoderVelocity.value = response.outputEncoderVelocity;
+            }
+
+            return {response, Error_t::OK};
         }
 
         /// @brief Write registers to MD memory asynchronously (up to 64 bytes per request)

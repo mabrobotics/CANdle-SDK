@@ -2,8 +2,10 @@
 
 #include "MD_strings.hpp"
 #include "eds_selection.hpp"
+#include <cctype>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <cstdlib>
 #include <ios>
 #include <memory>
@@ -97,7 +99,8 @@ namespace mab
     /// each drive's response before sending the next request, async API sends requests to all
     /// drives first and then collects the responses. Writes use current register values, so the
     /// drive state is not changed.
-    static void testLatency(std::vector<MD>& mds, Logger& log)
+    /// @param quick Measure only the quick write frame (0x40) - 1 and 4 register writes
+    static void testLatency(std::vector<MD>& mds, Logger& log, bool quick)
     {
         using Error_t = MD::Error_t;
         std::vector<MDRegisters_S> regs(mds.size());  // separate buffer for each drive
@@ -141,6 +144,30 @@ namespace mab
                 return ok;
             };
         };
+
+        if (quick)
+        {
+            // The quick write frame carries position, velocity, torque, quick status and motor
+            // temperature back in its response, so one request is a whole control loop cycle
+            measureLatency(
+                log,
+                "1 register quick write",
+                forAll([](MD& md, MDRegisters_S& r)
+                       { return md.writeRegisterQuick(r.targetVelocity).second == Error_t::OK; }));
+
+            measureLatency(log,
+                           "4 register quick write",
+                           forAll(
+                               [](MD& md, MDRegisters_S& r)
+                               {
+                                   return md.writeRegistersQuick(r.targetPosition,
+                                                                 r.targetVelocity,
+                                                                 r.targetTorque,
+                                                                 r.motorImpPidKp)
+                                              .second == Error_t::OK;
+                               }));
+            return;
+        }
 
         // 1. Single register read
         measureLatency(log,
@@ -643,10 +670,14 @@ namespace mab
                     return;
                 }
 
+                const version_ut fwVersion = getMdFirmwareVersion(*md);
+
                 CfgValues_S cfg;
                 for (size_t i = 0; i < CFG_MAP_SIZE; i++)
                 {
                     if (CFG_MAP[i].mdReg == 0)
+                        continue;
+                    if (!isSupported(fwVersion, CFG_MAP[i].minFw))
                         continue;
                     std::optional<std::string> value = registerRead(*md, CFG_MAP[i].mdReg);
                     if (value.has_value())
@@ -697,6 +728,16 @@ namespace mab
                     const CfgMap_S& entry = CFG_MAP[i];
                     if (entry.mdReg == 0 || !cfgIsSet(entry, cfg.value[i]))
                         continue;
+                    if (!isSupported(fwVersion, entry.minFw))
+                    {
+                        m_logger.warn("%s.%s needs firmware %u.%u.%u or later, skipping",
+                                      entry.section,
+                                      entry.key,
+                                      entry.minFw.s.major,
+                                      entry.minFw.s.minor,
+                                      entry.minFw.s.revision);
+                        continue;
+                    }
                     // Note: before fw 3.0.1, motor resistance and inductance are Read only
                     if ((entry.mdReg == (u16)MDRegisterAddress_E::motorResistance ||
                          entry.mdReg == (u16)MDRegisterAddress_E::motorInductance) &&
@@ -912,8 +953,12 @@ namespace mab
         latency->add_option("-e,--expected",
                             *latencyExpected,
                             "Stop scanning after N drives have been found (0 = scan all).");
+        auto latencyQuick = std::make_shared<bool>(false);
+        latency->add_flag("-q,--quick",
+                          *latencyQuick,
+                          "Measure only the quick write frame (0x40) - 1 and 4 register writes.");
         latency->callback(
-            [this, candleBuilder, latencyExpected]()
+            [this, candleBuilder, latencyExpected, latencyQuick]()
             {
                 auto candleOpt = candleBuilder->build();
                 if (!candleOpt.has_value())
@@ -949,7 +994,7 @@ namespace mab
                 m_logger.info(
                     "Measuring round trip time for %zu drive(s), 1000 samples per test...",
                     mds.size());
-                testLatency(mds, m_logger);
+                testLatency(mds, m_logger, *latencyQuick);
                 detachCandle(candle);
             });
 
@@ -970,6 +1015,104 @@ namespace mab
                     return;
                 }
                 m_logger.success("MD configuration saved successfully!");
+            });
+
+        // Homing ==========================================================================
+        // candletool md homing
+        auto* homing =
+            mdCLi->add_subcommand("homing", "Run the homing procedure.")->needs(mdCanIdOption);
+        homing->callback(
+            [this, candleBuilder, mdCanId]()
+            {
+                auto md = getMd(mdCanId, candleBuilder);
+                if (md == nullptr)
+                    return;
+                MDRegisters_S& registers = md->m_mdRegisters;
+
+                if (!isVersionAtLeast(getMdFirmwareVersion(*md), 3, 1, 0))
+                {
+                    m_logger.error("Homing requires MD firmware 3.1.0 or later!");
+                    return;
+                }
+                if (md->isMDError(md->readRegisters(registers.homingMode,
+                                                    registers.homingTorque,
+                                                    registers.homingVelocity,
+                                                    registers.homingMaxTravel)))
+                    return;
+                if (registers.homingMode.value == 0)
+                {
+                    m_logger.error("Homing mode (0x070) is DISABLED - configure homing first!");
+                    return;
+                }
+
+                const f32 torqueLimit = registers.homingTorque.value;
+                // The drive aborts on its own after 2x the ideal travel time, this is a backstop
+                const u32 timeoutMs =
+                    (u32)(3000.f * registers.homingMaxTravel.value /
+                          (registers.homingVelocity.value > 0.f ? registers.homingVelocity.value
+                                                                : 1.f)) +
+                    2000;
+
+                registers.runHoming.value = 1;
+                if (md->isMDError(md->writeRegister(registers.runHoming)))
+                {
+                    md->disable();
+                    return;
+                }
+                m_logger.info("Homing started, torque threshold %.2f Nm...", torqueLimit);
+
+                constexpr u32 POLL_US     = 20'000;
+                f32           maxTorque   = 0.f;
+                bool          seenRunning = false;
+                bool          timedOut    = false;
+                u32           status      = 0;
+                for (u32 elapsedMs = 0;; elapsedMs += POLL_US / 1000)
+                {
+                    usleep(POLL_US);
+                    if (md->isMDError(
+                            md->readRegisters(registers.homingStatus, registers.motorTorque)))
+                        continue;
+
+                    status        = registers.homingStatus.value;
+                    const f32 trq = fabsf(registers.motorTorque.value);
+                    if (trq > maxTorque)
+                        maxTorque = trq;
+
+                    constexpr u32 START_GRACE_MS = 500;
+                    if (status & HOMING_IN_PROGRESS_BIT)
+                        seenRunning = true;
+                    else if (status != 0 && (seenRunning || elapsedMs > START_GRACE_MS))
+                        break;
+
+                    if (elapsedMs > timeoutMs)
+                    {
+                        timedOut = true;
+                        break;
+                    }
+                }
+                md->disable();
+
+                m_logger << "- peak torque: " << std::fixed << std::setprecision(2) << maxTorque
+                         << " Nm (threshold " << torqueLimit << " Nm)" << std::endl;
+
+                if (timedOut)
+                {
+                    m_logger.error("Homing did not finish - the drive stopped responding!");
+                    return;
+                }
+                if (status & HOMING_HOMED_BIT)
+                {
+                    m_logger.success("Homing completed, position zeroed.");
+                    return;
+                }
+                m_logger.error("Homing failed: %s", homingStatusToString(status).c_str());
+                if (maxTorque < torqueLimit)
+                    m_logger.info(
+                        "The hard stop was never reached - peak torque stayed %.2f Nm below the "
+                        "%.2f Nm threshold. Lower the homing torque (0x073) or check the travel "
+                        "range (0x071).",
+                        torqueLimit - maxTorque,
+                        torqueLimit);
             });
 
         // Info ============================================================================
@@ -1014,6 +1157,21 @@ namespace mab
                                 .value_or("Unknown")
                          << std::endl;
 
+                if (isVersionAtLeast(firmwareVersion, 3, 1, 0))
+                {
+                    mab::version_ut bootloaderVersion = {{0, 0, 0, 0}};
+                    bootloaderVersion.i               = readableRegisters.bootloaderVersion.value;
+                    m_logger << "[Bootloader]" << std::endl;
+                    m_logger << "- version: v" << (int)bootloaderVersion.s.major << "."
+                             << (int)bootloaderVersion.s.minor << "."
+                             << (int)bootloaderVersion.s.revision << "." << bootloaderVersion.s.tag
+                             << "_" << readableRegisters.bootloaderHash.value << "_"
+                             << MDBuildDateValue_S::toReadable(
+                                    readableRegisters.bootloaderBuildDate.value)
+                                    .value_or("Unknown")
+                             << std::endl;
+                }
+
                 if (isVersionAtLeast(firmwareVersion, 3, 0, 0))
                 {
                     m_logger << "[Driver]" << std::endl;
@@ -1028,9 +1186,26 @@ namespace mab
                                     readableRegisters.legacyHardwareVersion.value)
                                     .value_or("Unknown")
                              << std::endl;
-                    m_logger << "- batch: " << std::string(readableRegisters.productionBatch.value)
-                             << std::endl;
-                    std::string manufactured(readableRegisters.productionDate.value);
+                    // fixed-size char registers need not be terminated nor programmed
+                    auto regString = [](const char* v, size_t n)
+                    {
+                        std::string s(v, strnlen(v, n));
+                        for (char c : s)
+                            if (!isprint((u8)c))
+                                return std::string();
+                        return s;
+                    };
+                    std::string batch = regString(readableRegisters.productionBatch.value,
+                                                  sizeof(readableRegisters.productionBatch.value));
+                    m_logger << "- batch: " << (batch.empty() ? "NONE" : batch) << std::endl;
+                    // 12-byte MCU unique ID printed as hex
+                    char uid[2 * sizeof(readableRegisters.uniqueID.value) + 1] = {0};
+                    for (size_t i = 0; i < sizeof(readableRegisters.uniqueID.value); i++)
+                        snprintf(uid + 2 * i, 3, "%02X", (u8)readableRegisters.uniqueID.value[i]);
+                    m_logger << "- UID: " << uid << std::endl;
+                    std::string manufactured =
+                        regString(readableRegisters.productionDate.value,
+                                  sizeof(readableRegisters.productionDate.value));
                     if (manufactured.size() >= 6)
                     {
                         manufactured.insert(4, ".").insert(2, ".");
@@ -1145,12 +1320,21 @@ namespace mab
                             MDAuxEncoderModeValue_S::toNumeric("DUAL"))
                         {
                             m_logger << "[DUAL Encoder]" << std::endl;
-                            m_logger << " - abs position: " << std::setprecision(2)
-                                     << readableRegisters.dualEncoderAbsPosition.value << " rad"
-                                     << std::endl;
                             m_logger << " - gear ratio (m/a): "
                                      << readableRegisters.dualEncoderTeethMain.value << "/"
                                      << readableRegisters.dualEncoderTeethAux.value << std::endl;
+                            // The absolute range spans one full turn of the main gear wheel
+                            const f32 absPositionMax =
+                                2.f * M_PI * readableRegisters.dualEncoderTeethMain.value;
+                            if (absPositionMax != 0.f)
+                                m_logger << " - abs position: " << std::setprecision(2)
+                                         << readableRegisters.dualEncoderAbsPosition.value
+                                         << " rad, max: ~" << std::setprecision(2) << absPositionMax
+                                         << ", " << std::setprecision(1)
+                                         << (readableRegisters.dualEncoderAbsPosition.value /
+                                             absPositionMax) *
+                                                100.f
+                                         << "%%" << std::endl;
                         }
                     }
                 }
@@ -1177,6 +1361,29 @@ namespace mab
                              << std::endl;
                 }
 
+                if (isVersionAtLeast(firmwareVersion, 3, 1, 0))
+                {
+                    m_logger << "[Homing]" << std::endl;
+                    m_logger << " - mode: "
+                             << MDHomingModeValue_S::toReadable(readableRegisters.homingMode.value)
+                                    .value_or("Unknown")
+                             << std::endl;
+                    m_logger << " - direction: "
+                             << MDHomingDirValue_S::toReadable(readableRegisters.homingDir.value)
+                                    .value_or("Unknown")
+                             << std::endl;
+                    m_logger << " - max travel: " << std::setprecision(2)
+                             << readableRegisters.homingMaxTravel.value << " rad" << std::endl;
+                    m_logger << " - velocity: " << std::setprecision(2)
+                             << readableRegisters.homingVelocity.value << " rad/s" << std::endl;
+                    m_logger << " - torque: " << std::setprecision(2)
+                             << readableRegisters.homingTorque.value << " Nm" << std::endl;
+                    m_logger << " - status: 0x" << std::hex << readableRegisters.homingStatus.value
+                             << std::dec << " ("
+                             << homingStatusToString(readableRegisters.homingStatus.value) << ")"
+                             << std::endl;
+                }
+
                 m_logger << "[State]" << std::endl;
                 m_logger << "- position: " << std::setprecision(2)
                          << readableRegisters.mainEncoderPosition.value << " rad" << std::endl;
@@ -1184,6 +1391,8 @@ namespace mab
                          << readableRegisters.mainEncoderVelocity.value << " rad/s" << std::endl;
                 m_logger << "- torque: " << std::setprecision(2)
                          << readableRegisters.motorTorque.value << " Nm" << std::endl;
+                m_logger << "- bus voltage: " << std::fixed << std::setprecision(1)
+                         << readableRegisters.dcBusVoltage.value << " V" << std::endl;
                 m_logger << "- driver temperature: " << std::fixed << std::setprecision(1)
                          << readableRegisters.mosfetTemperature.value << " *C" << std::endl;
                 if (readableRegisters.motorTemperature.value > 0.)
