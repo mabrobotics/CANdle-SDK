@@ -1129,6 +1129,21 @@ namespace mab
                                 .value_or("Unknown")
                          << std::endl;
 
+                if (isVersionAtLeast(firmwareVersion, 3, 1, 0))
+                {
+                    mab::version_ut bootloaderVersion = {{0, 0, 0, 0}};
+                    bootloaderVersion.i               = readableRegisters.bootloaderVersion.value;
+                    m_logger << "[Bootloader]" << std::endl;
+                    m_logger << "- version: v" << (int)bootloaderVersion.s.major << "."
+                             << (int)bootloaderVersion.s.minor << "."
+                             << (int)bootloaderVersion.s.revision << "." << bootloaderVersion.s.tag
+                             << "_" << readableRegisters.bootloaderHash.value << "_"
+                             << MDBuildDateValue_S::toReadable(
+                                    readableRegisters.bootloaderBuildDate.value)
+                                    .value_or("Unknown")
+                             << std::endl;
+                }
+
                 if (isVersionAtLeast(firmwareVersion, 3, 0, 0))
                 {
                     m_logger << "[Driver]" << std::endl;
@@ -1158,12 +1173,11 @@ namespace mab
                     // 12-byte MCU unique ID printed as hex
                     char uid[2 * sizeof(readableRegisters.uniqueID.value) + 1] = {0};
                     for (size_t i = 0; i < sizeof(readableRegisters.uniqueID.value); i++)
-                        snprintf(
-                            uid + 2 * i, 3, "%02X", (u8)readableRegisters.uniqueID.value[i]);
+                        snprintf(uid + 2 * i, 3, "%02X", (u8)readableRegisters.uniqueID.value[i]);
                     m_logger << "- UID: " << uid << std::endl;
-                    std::string manufactured = regString(
-                        readableRegisters.productionDate.value,
-                        sizeof(readableRegisters.productionDate.value));
+                    std::string manufactured =
+                        regString(readableRegisters.productionDate.value,
+                                  sizeof(readableRegisters.productionDate.value));
                     if (manufactured.size() >= 6)
                     {
                         manufactured.insert(4, ".").insert(2, ".");

@@ -135,6 +135,9 @@
     MD_REG(shuntResistance, float, 0x700, RW)           \
     MD_REG(maxDriverCurrent, float, 0x701, RO)          \
                                                         \
+    MD_REG(bootloaderBuildDate, u32, 0x7f8, RO)         \
+    MD_REG(bootloaderHash, char[8], 0x7F9, RO)          \
+    MD_REG(bootloaderVersion, u32, 0x7FA, RO)           \
     MD_REG(productionDate, char[6], 0x7FB, RO)          \
     MD_REG(productionBatch, char[24], 0x7FC, RO)        \
     MD_REG(uniqueID, char[12], 0x7FD, RO)               \
