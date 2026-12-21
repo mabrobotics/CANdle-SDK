@@ -130,6 +130,7 @@
                                                         \
     MD_REG(torqueSensor, u8, 0x0200, RW)                \
     MD_REG(torqueSensorData, f32, 0x0201, RO)           \
+    MD_REG(torqueSensorDir, f32, 0x0202, RW)            \
                                                         \
     MD_REG(shuntResistance, float, 0x700, RW)           \
     MD_REG(maxDriverCurrent, float, 0x701, RO)          \
