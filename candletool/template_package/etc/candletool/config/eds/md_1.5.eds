@@ -2434,7 +2434,7 @@ PDOMapping=0
 ParameterName=Hardware Info
 ObjectType=0x9
 ;StorageLocation=RAM
-SubNumber=0x7
+SubNumber=0x9
 
 [2020sub0]
 ParameterName=Highest sub-index supported
@@ -2442,7 +2442,7 @@ ObjectType=0x7
 ;StorageLocation=RAM
 DataType=0x0005
 AccessType=ro
-DefaultValue=0x06
+DefaultValue=0x08
 PDOMapping=0
 
 [2020sub1]
@@ -2497,6 +2497,24 @@ ObjectType=0x7
 DataType=0x0009
 AccessType=ro
 DefaultValue=
+PDOMapping=0
+
+[2020sub7]
+ParameterName=Shunt Resistance
+ObjectType=0x7
+;StorageLocation=RAM
+DataType=0x0008
+AccessType=ro
+DefaultValue=0.0
+PDOMapping=0
+
+[2020sub8]
+ParameterName=Max Driver Current
+ObjectType=0x7
+;StorageLocation=RAM
+DataType=0x0008
+AccessType=ro
+DefaultValue=0.0
 PDOMapping=0
 
 [2021]
