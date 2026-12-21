@@ -99,7 +99,8 @@ namespace mab
     /// each drive's response before sending the next request, async API sends requests to all
     /// drives first and then collects the responses. Writes use current register values, so the
     /// drive state is not changed.
-    static void testLatency(std::vector<MD>& mds, Logger& log)
+    /// @param quick Measure only the quick write frame (0x40) - 1 and 4 register writes
+    static void testLatency(std::vector<MD>& mds, Logger& log, bool quick)
     {
         using Error_t = MD::Error_t;
         std::vector<MDRegisters_S> regs(mds.size());  // separate buffer for each drive
@@ -143,6 +144,30 @@ namespace mab
                 return ok;
             };
         };
+
+        if (quick)
+        {
+            // The quick write frame carries position, velocity, torque, quick status and motor
+            // temperature back in its response, so one request is a whole control loop cycle
+            measureLatency(
+                log,
+                "1 register quick write",
+                forAll([](MD& md, MDRegisters_S& r)
+                       { return md.writeRegisterQuick(r.targetVelocity).second == Error_t::OK; }));
+
+            measureLatency(log,
+                           "4 register quick write",
+                           forAll(
+                               [](MD& md, MDRegisters_S& r)
+                               {
+                                   return md.writeRegistersQuick(r.targetPosition,
+                                                                 r.targetVelocity,
+                                                                 r.targetTorque,
+                                                                 r.motorImpPidKp)
+                                              .second == Error_t::OK;
+                               }));
+            return;
+        }
 
         // 1. Single register read
         measureLatency(log,
@@ -928,8 +953,12 @@ namespace mab
         latency->add_option("-e,--expected",
                             *latencyExpected,
                             "Stop scanning after N drives have been found (0 = scan all).");
+        auto latencyQuick = std::make_shared<bool>(false);
+        latency->add_flag("-q,--quick",
+                          *latencyQuick,
+                          "Measure only the quick write frame (0x40) - 1 and 4 register writes.");
         latency->callback(
-            [this, candleBuilder, latencyExpected]()
+            [this, candleBuilder, latencyExpected, latencyQuick]()
             {
                 auto candleOpt = candleBuilder->build();
                 if (!candleOpt.has_value())
@@ -965,7 +994,7 @@ namespace mab
                 m_logger.info(
                     "Measuring round trip time for %zu drive(s), 1000 samples per test...",
                     mds.size());
-                testLatency(mds, m_logger);
+                testLatency(mds, m_logger, *latencyQuick);
                 detachCandle(candle);
             });
 

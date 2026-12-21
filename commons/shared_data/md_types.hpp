@@ -180,6 +180,7 @@ namespace mab
         READ_REGISTER_CAN_2_0  = 0x43,
         WRITE_REGISTER_CAN_2_0 = 0x44,
         RESPONSE_LEGACY        = 0xA0,
+        RESPONSE_QUICK         = 0xA0,
         RESPONSE_ERROR         = 0xA1
     };
 
@@ -192,6 +193,66 @@ namespace mab
         OUT_OF_RANGE = -4,
         ACCESS       = -5,
     };
+
+    /// @brief Quick response, sent by the MD after a successful quick (0x40) register write
+    /// @details Fixed layout, independent of the registers that were written:
+    /// [0] frame id (MdFrameId_E::RESPONSE_LEGACY), [1-2] quick status, [3] motor temperature,
+    /// [4-7] main encoder position, [8-11] main encoder velocity, [12-15] motor torque,
+    /// [16-19] output encoder position, [20-23] output encoder velocity.
+    /// The MD appends the output encoder only in the encoder modes above STARTUP, so the frame is
+    /// 16 bytes otherwise. When the write fails the MD does not respond at all.
+    struct MdQuickResponse_S
+    {
+        u16  quickStatus           = 0;     // raw quick status bit field
+        u8   motorTemperature      = 0;     // *C
+        f32  mainEncoderPosition   = 0.0f;  // rad
+        f32  mainEncoderVelocity   = 0.0f;  // rad/s
+        f32  motorTorque           = 0.0f;  // Nm
+        f32  outputEncoderPosition = 0.0f;  // rad, only when hasOutputEncoderData
+        f32  outputEncoderVelocity = 0.0f;  // rad/s, only when hasOutputEncoderData
+        bool hasOutputEncoderData  = false;
+    };
+
+    constexpr size_t MD_QUICK_RESPONSE_SIZE      = 24;
+    constexpr size_t MD_QUICK_RESPONSE_BASE_SIZE = 16;  // without the output encoder
+
+    /// @brief Deserialize the default response of the MD
+    /// @details CANdle pads every response to a fixed length and drops the CAN DLC, so a 16 byte
+    /// frame still arrives with zeros where the output encoder would be. A running encoder does
+    /// not read exactly 0 on both position and velocity at once, so that pair stands for
+    /// "not sent" and clears hasOutputEncoderData.
+    /// @param frame Full response frame, starting with the frame id byte
+    /// @param response Deserialized response, untouched on failure
+    /// @return false when the frame is too short to hold the response
+    inline bool deserializeMdQuickResponse(const std::vector<u8>& frame,
+                                           MdQuickResponse_S&     response)
+    {
+        if (frame.size() < MD_QUICK_RESPONSE_BASE_SIZE)
+            return false;
+
+        const u8* data = frame.data();
+        response       = MdQuickResponse_S{};
+        std::memcpy(&response.quickStatus, data + 1, sizeof(response.quickStatus));
+        response.motorTemperature = data[3];
+        std::memcpy(&response.mainEncoderPosition, data + 4, sizeof(f32));
+        std::memcpy(&response.mainEncoderVelocity, data + 8, sizeof(f32));
+        std::memcpy(&response.motorTorque, data + 12, sizeof(f32));
+
+        if (frame.size() < MD_QUICK_RESPONSE_SIZE)
+            return true;
+
+        f32 outputPosition = 0.0f;
+        f32 outputVelocity = 0.0f;
+        std::memcpy(&outputPosition, data + 16, sizeof(f32));
+        std::memcpy(&outputVelocity, data + 20, sizeof(f32));
+        if (outputPosition == 0.0f && outputVelocity == 0.0f)
+            return true;
+
+        response.outputEncoderPosition = outputPosition;
+        response.outputEncoderVelocity = outputVelocity;
+        response.hasOutputEncoderData  = true;
+        return true;
+    }
 
     enum class RegisterAccessLevel_E : u8
     {
