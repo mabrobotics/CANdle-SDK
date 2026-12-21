@@ -91,6 +91,7 @@ namespace mab
         {"hardware",        "shunt resistance",                0x700,  0,       0x00,   CFG_NORMAL,    nullptr},
         {"GPIO",            "mode",                            0x160,  0x2024,  0x01,   CFG_NORMAL,    "OFF"},
         {"sensors",         "torque",                          0x200,  0x2003,  0x01,   CFG_NORMAL,    "OFF"},
+        {"sensors",         "torque dir",                      0x202,  0x2003,  0x03,   CFG_NORMAL,    "1.0"},
         // homing is configured only on drives that need it, the whole section may be absent.
         // MDCO folds mode and direction into the single homing method of 0x6098
         {"homing",          "mode",                            0x070,  0x6098,  0x00,   CFG_OPTIONAL,  nullptr},
@@ -106,6 +107,8 @@ namespace mab
     /// @brief Whether the MD register only exists from firmware 3.1.0 on
     inline bool cfgNeedsFw31(u16 mdReg)
     {
+        if (mdReg == 0x202)  // torque sensor direction
+            return true;
         return mdReg >= 0x070 && mdReg <= 0x074;  // homing parameters
     }
 

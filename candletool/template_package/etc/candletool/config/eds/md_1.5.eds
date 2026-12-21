@@ -125,7 +125,7 @@ DefaultValue=0x00000000
 PDOMapping=0
 
 [OptionalObjects]
-SupportedObjects=60
+SupportedObjects=61
 1=0x1003
 2=0x1005
 3=0x1008
@@ -158,34 +158,35 @@ SupportedObjects=60
 30=0x6061
 31=0x6064
 32=0x6067
-33=0x606C
-34=0x606D
-35=0x6071
-36=0x6072
-37=0x6073
-38=0x6075
-39=0x6076
-40=0x6077
-41=0x6079
-42=0x607A
-43=0x607B
-44=0x607D
-45=0x6080
-46=0x6081
-47=0x6083
-48=0x6084
-49=0x6085
-50=0x6091
-51=0x6098
-52=0x6099
-53=0x609A
-54=0x60A8
-55=0x60A9
-56=0x60AA
-57=0x60C5
-58=0x60C6
-59=0x60FF
-60=0x6502
+33=0x606B
+34=0x606C
+35=0x606D
+36=0x6071
+37=0x6072
+38=0x6073
+39=0x6075
+40=0x6076
+41=0x6077
+42=0x6079
+43=0x607A
+44=0x607B
+45=0x607D
+46=0x6080
+47=0x6081
+48=0x6083
+49=0x6084
+50=0x6085
+51=0x6091
+52=0x6098
+53=0x6099
+54=0x609A
+55=0x60A8
+56=0x60A9
+57=0x60AA
+58=0x60C5
+59=0x60C6
+60=0x60FF
+61=0x6502
 
 [1003]
 ParameterName=Pre-defined Error Field
@@ -1531,6 +1532,15 @@ AccessType=rw
 DefaultValue=15915
 PDOMapping=0
 
+[606B]
+ParameterName=Velocity Demand Value
+ObjectType=0x7
+;StorageLocation=RAM
+DataType=0x0004
+AccessType=ro
+DefaultValue=0
+PDOMapping=1
+
 [606C]
 ParameterName=Velocity Actual Value
 ObjectType=0x7
@@ -2145,7 +2155,7 @@ PDOMapping=0
 ParameterName=Torque Sensor
 ObjectType=0x9
 ;StorageLocation=RAM
-SubNumber=0x3
+SubNumber=0x4
 
 [2003sub0]
 ParameterName=Highest sub-index supported
@@ -2153,7 +2163,7 @@ ObjectType=0x7
 ;StorageLocation=RAM
 DataType=0x0005
 AccessType=ro
-DefaultValue=0x02
+DefaultValue=0x03
 PDOMapping=0
 
 [2003sub1]
@@ -2173,6 +2183,15 @@ DataType=0x0008
 AccessType=ro
 DefaultValue=0.0
 PDOMapping=1
+
+[2003sub3]
+ParameterName=Direction
+ObjectType=0x7
+;StorageLocation=RAM
+DataType=0x0008
+AccessType=rw
+DefaultValue=1.0
+PDOMapping=0
 
 [2004]
 ParameterName=Temperature
@@ -2211,7 +2230,7 @@ PDOMapping=1
 ParameterName=Position PID Controller
 ObjectType=0x9
 ;StorageLocation=RAM
-SubNumber=0x5
+SubNumber=0x7
 
 [2010sub0]
 ParameterName=Highest sub-index supported
@@ -2219,7 +2238,7 @@ ObjectType=0x7
 ;StorageLocation=RAM
 DataType=0x0005
 AccessType=ro
-DefaultValue=0x04
+DefaultValue=0x06
 PDOMapping=0
 
 [2010sub1]
@@ -2258,11 +2277,29 @@ AccessType=rw
 DefaultValue=0.0
 PDOMapping=1
 
+[2010sub5]
+ParameterName=Controller Output
+ObjectType=0x7
+;StorageLocation=RAM
+DataType=0x0008
+AccessType=ro
+DefaultValue=0.0
+PDOMapping=1
+
+[2010sub6]
+ParameterName=Integrator
+ObjectType=0x7
+;StorageLocation=RAM
+DataType=0x0008
+AccessType=ro
+DefaultValue=0.0
+PDOMapping=1
+
 [2011]
 ParameterName=Velocity PID Controller
 ObjectType=0x9
 ;StorageLocation=RAM
-SubNumber=0x5
+SubNumber=0x7
 
 [2011sub0]
 ParameterName=Highest sub-index supported
@@ -2270,7 +2307,7 @@ ObjectType=0x7
 ;StorageLocation=RAM
 DataType=0x0005
 AccessType=ro
-DefaultValue=0x04
+DefaultValue=0x06
 PDOMapping=0
 
 [2011sub1]
@@ -2306,6 +2343,24 @@ ObjectType=0x7
 ;StorageLocation=RAM
 DataType=0x0008
 AccessType=rw
+DefaultValue=0.0
+PDOMapping=1
+
+[2011sub5]
+ParameterName=Controller Output
+ObjectType=0x7
+;StorageLocation=RAM
+DataType=0x0008
+AccessType=ro
+DefaultValue=0.0
+PDOMapping=1
+
+[2011sub6]
+ParameterName=Integrator
+ObjectType=0x7
+;StorageLocation=RAM
+DataType=0x0008
+AccessType=ro
 DefaultValue=0.0
 PDOMapping=1
 
