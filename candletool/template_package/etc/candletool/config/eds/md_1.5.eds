@@ -1891,7 +1891,7 @@ DefaultValue=0x000001A5
 PDOMapping=0
 
 [ManufacturerObjects]
-SupportedObjects=14
+SupportedObjects=15
 1=0x2000
 2=0x2001
 3=0x2002
@@ -1901,11 +1901,12 @@ SupportedObjects=14
 7=0x2011
 8=0x2012
 9=0x2013
-10=0x2020
-11=0x2021
-12=0x2022
-13=0x2023
-14=0x2024
+10=0x2014
+11=0x2020
+12=0x2021
+13=0x2022
+14=0x2023
+15=0x2024
 
 [2000]
 ParameterName=Actuator Config
@@ -2428,6 +2429,75 @@ ObjectType=0x7
 DataType=0x0007
 AccessType=rw
 DefaultValue=0
+PDOMapping=0
+
+[2014]
+ParameterName=Calibration Results
+ObjectType=0x9
+;StorageLocation=RAM
+SubNumber=0x7
+
+[2014sub0]
+ParameterName=Highest sub-index supported
+ObjectType=0x7
+;StorageLocation=RAM
+DataType=0x0005
+AccessType=ro
+DefaultValue=0x06
+PDOMapping=0
+
+[2014sub1]
+ParameterName=Main Encoder Error Std Dev
+ObjectType=0x7
+;StorageLocation=RAM
+DataType=0x0008
+AccessType=ro
+DefaultValue=0.0
+PDOMapping=0
+
+[2014sub2]
+ParameterName=Main Encoder Error Min
+ObjectType=0x7
+;StorageLocation=RAM
+DataType=0x0008
+AccessType=ro
+DefaultValue=0.0
+PDOMapping=0
+
+[2014sub3]
+ParameterName=Main Encoder Error Max
+ObjectType=0x7
+;StorageLocation=RAM
+DataType=0x0008
+AccessType=ro
+DefaultValue=0.0
+PDOMapping=0
+
+[2014sub4]
+ParameterName=Aux Encoder Error Std Dev
+ObjectType=0x7
+;StorageLocation=RAM
+DataType=0x0008
+AccessType=ro
+DefaultValue=0.0
+PDOMapping=0
+
+[2014sub5]
+ParameterName=Aux Encoder Error Min
+ObjectType=0x7
+;StorageLocation=RAM
+DataType=0x0008
+AccessType=ro
+DefaultValue=0.0
+PDOMapping=0
+
+[2014sub6]
+ParameterName=Aux Encoder Error Max
+ObjectType=0x7
+;StorageLocation=RAM
+DataType=0x0008
+AccessType=ro
+DefaultValue=0.0
 PDOMapping=0
 
 [2020]
