@@ -1078,11 +1078,10 @@ namespace mab
                     if (trq > maxTorque)
                         maxTorque = trq;
 
-                    // The old result stays in the register until the drive picks the command up
                     constexpr u32 START_GRACE_MS = 500;
                     if (status & HOMING_IN_PROGRESS_BIT)
                         seenRunning = true;
-                    else if (seenRunning || elapsedMs > START_GRACE_MS)
+                    else if (status != 0 && (seenRunning || elapsedMs > START_GRACE_MS))
                         break;
 
                     if (elapsedMs > timeoutMs)
