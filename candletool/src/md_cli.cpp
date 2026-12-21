@@ -650,7 +650,7 @@ namespace mab
                 {
                     if (CFG_MAP[i].mdReg == 0)
                         continue;
-                    if (cfgNeedsFw31(CFG_MAP[i].mdReg) && !isVersionAtLeast(fwVersion, 3, 1, 0))
+                    if (!isSupported(fwVersion, CFG_MAP[i].minFw))
                         continue;
                     std::optional<std::string> value = registerRead(*md, CFG_MAP[i].mdReg);
                     if (value.has_value())
@@ -701,11 +701,14 @@ namespace mab
                     const CfgMap_S& entry = CFG_MAP[i];
                     if (entry.mdReg == 0 || !cfgIsSet(entry, cfg.value[i]))
                         continue;
-                    if (cfgNeedsFw31(entry.mdReg) && !isVersionAtLeast(fwVersion, 3, 1, 0))
+                    if (!isSupported(fwVersion, entry.minFw))
                     {
-                        m_logger.warn("%s.%s needs firmware 3.1.0 or later, skipping",
+                        m_logger.warn("%s.%s needs firmware %u.%u.%u or later, skipping",
                                       entry.section,
-                                      entry.key);
+                                      entry.key,
+                                      entry.minFw.s.major,
+                                      entry.minFw.s.minor,
+                                      entry.minFw.s.revision);
                         continue;
                     }
                     // Note: before fw 3.0.1, motor resistance and inductance are Read only

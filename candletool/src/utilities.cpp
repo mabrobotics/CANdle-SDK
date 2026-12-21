@@ -109,6 +109,14 @@ namespace mab
         return fwVersion.s.revision >= rev;
     }
 
+    bool isSupported(version_ut mdFirmware, version_ut minimalSupportedFirmware)
+    {
+        return isVersionAtLeast(mdFirmware,
+                                minimalSupportedFirmware.s.major,
+                                minimalSupportedFirmware.s.minor,
+                                minimalSupportedFirmware.s.revision);
+    }
+
     bool userConfirm()
     {
         std::string answer;

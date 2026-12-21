@@ -39,6 +39,10 @@ namespace mab
     /// @brief Check a firmware version against a minimum
     bool isVersionAtLeast(version_ut fwVersion, int major, int minor, int rev);
 
+    /// @brief Whether a drive running mdFirmware has a feature introduced in
+    /// minimalSupportedFirmware. MD and MDCO share the register set, so one version covers both
+    bool isSupported(version_ut mdFirmware, version_ut minimalSupportedFirmware);
+
     /// @brief Ask the user a "Continue? [y/N]" question on stdin
     /// @return true when the user answered y/Y
     bool userConfirm();
