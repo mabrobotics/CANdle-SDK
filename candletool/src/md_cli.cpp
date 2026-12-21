@@ -1348,6 +1348,8 @@ namespace mab
                          << readableRegisters.mainEncoderVelocity.value << " rad/s" << std::endl;
                 m_logger << "- torque: " << std::setprecision(2)
                          << readableRegisters.motorTorque.value << " Nm" << std::endl;
+                m_logger << "- bus voltage: " << std::fixed << std::setprecision(1)
+                         << readableRegisters.dcBusVoltage.value << " V" << std::endl;
                 m_logger << "- driver temperature: " << std::fixed << std::setprecision(1)
                          << readableRegisters.mosfetTemperature.value << " *C" << std::endl;
                 if (readableRegisters.motorTemperature.value > 0.)
