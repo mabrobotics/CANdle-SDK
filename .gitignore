@@ -40,6 +40,10 @@ customConfigs
 *.exe
 # With exception for a driver
 !candlesdk-win-driver.exe
+
+# Vendored prebuilt Windows dependencies are tracked on purpose, despite *.a above
+!candlelib/third_party/libusb/lib/windows/*
+!candlegui/third_party/glfw/lib/windows/*
 *.out
 *.app
 

@@ -70,8 +70,6 @@ if(${CMAKE_SYSTEM_PROCESSOR} STREQUAL "aarch64" OR ${CMAKE_SYSTEM_PROCESSOR}
                       -Wno-stringop-overflow)
 endif()
 
-set(mINI_INCLUDE_DIR ${CMAKE_SOURCE_DIR}/third_party/mINI/inc/)
-
 macro(add_unit_test_executable test_name)
     message("Adding unit test executable ${test_name}")
     add_executable(${test_name} ${ARGN})

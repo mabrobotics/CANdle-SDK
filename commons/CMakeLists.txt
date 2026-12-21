@@ -7,7 +7,7 @@ add_library(logger STATIC logger/logger.cpp)
 target_include_directories(logger PUBLIC logger)
 target_compile_options(logger PRIVATE -fPIC)
 
-if(NOT CANDLESDK_BUILD_PYTHON)
+if(NOT CANDLESDK_BUILD_PYTHON AND MAKE_TESTS)
   set(INSTALL_GTEST OFF)
   add_subdirectory(googletest)
   add_subdirectory(unit_test_runner)

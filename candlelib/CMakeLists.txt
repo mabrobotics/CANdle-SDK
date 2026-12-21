@@ -14,8 +14,6 @@ if(UNIX)
     find_package(libusb REQUIRED)
 endif()
 if(WIN32)
-    set(LIBUSB_WINDOWS_DYNAMIC
-      ${CMAKE_CURRENT_SOURCE_DIR}/third_party/libusb/lib/windows/libusb-1.0.dll)
     set(LIBUSB_WINDOWS_STATIC
       ${CMAKE_CURRENT_SOURCE_DIR}/third_party/libusb/lib/windows/libusb-1.0.a)
     set(LIBUSB_INCLUDE_DIR
@@ -71,10 +69,12 @@ target_include_directories(
          ${CMAKE_CURRENT_SOURCE_DIR}/src/communication_device
          ${CMAKE_CURRENT_SOURCE_DIR}/src/communication_interface
          ${CMAKE_CURRENT_SOURCE_DIR}/../commons/logger
-         ${CMAKE_CURRENT_SOURCE_DIR}/../candletool/include
-         ${CMAKE_CURRENT_SOURCE_DIR}/../candletool/3rd_party/mINI/src
          ${CMAKE_CURRENT_SOURCE_DIR}/src/objectDictionary
          ${LIBUSB_INCLUDE_DIR})
+
+# mINI is an implementation detail of the EDS parser, not part of candlelib's API
+target_include_directories(
+  candle PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../third_party/mINI/src)
 target_include_directories(candle SYSTEM PRIVATE ${LIBUSB_INCLUDE_DIR})
 if(UNIX)
     target_link_libraries(candle shared_data logger pthread ${LIBUSB_LIBRARY})

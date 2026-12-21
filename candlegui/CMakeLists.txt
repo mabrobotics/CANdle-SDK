@@ -25,19 +25,40 @@ set(CANDLEGUI_VERSION_FULL
 
 find_package(OpenGL REQUIRED)
 find_package(Threads REQUIRED)
-find_package(glfw3 QUIET)
 
-if(NOT TARGET glfw AND NOT TARGET glfw3)
-    include(FetchContent)
-    FetchContent_Declare(
-        glfw
-        URL https://github.com/glfw/glfw/archive/refs/tags/3.4.zip
-    )
-    set(GLFW_BUILD_DOCS OFF CACHE BOOL "" FORCE)
-    set(GLFW_BUILD_TESTS OFF CACHE BOOL "" FORCE)
-    set(GLFW_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
-    set(GLFW_INSTALL OFF CACHE BOOL "" FORCE)
-    FetchContent_MakeAvailable(glfw)
+if(WIN32)
+    # Windows links the vendored GLFW, the same way candlelib links the vendored
+    # libusb. Nothing is downloaded, so cross-builds work offline.
+    set(GLFW_WINDOWS_ROOT ${CMAKE_CURRENT_SOURCE_DIR}/third_party/glfw)
+    set(GLFW_WINDOWS_STATIC ${GLFW_WINDOWS_ROOT}/lib/windows/libglfw3.a)
+    if(NOT EXISTS ${GLFW_WINDOWS_STATIC})
+        message(FATAL_ERROR
+            "Vendored GLFW is missing: ${GLFW_WINDOWS_STATIC}. "
+            "See candlegui/third_party/glfw/README.md for how to populate it.")
+    endif()
+    # Named glfw3 so the GLFW_TARGET selection below picks it up unchanged
+    add_library(glfw3 STATIC IMPORTED)
+    set_target_properties(
+      glfw3
+      PROPERTIES IMPORTED_LOCATION ${GLFW_WINDOWS_STATIC}
+                 INTERFACE_INCLUDE_DIRECTORIES ${GLFW_WINDOWS_ROOT}/inc
+                 INTERFACE_LINK_LIBRARIES "gdi32")
+else()
+    # glfw comes from the system; it is already a package dependency of mdgui
+    # (libglfw3). Configuring fails if it is missing rather than downloading a copy.
+    find_package(glfw3 QUIET)
+    if(NOT TARGET glfw AND NOT TARGET glfw3)
+        find_package(PkgConfig QUIET)
+        if(PkgConfig_FOUND)
+            pkg_check_modules(GLFW3 QUIET glfw3)
+        endif()
+        if(NOT GLFW3_FOUND)
+            message(FATAL_ERROR
+                "glfw3 not found. Install it (Debian/Ubuntu: libglfw3-dev, "
+                "Fedora: glfw-devel, Arch: glfw, macOS: brew install glfw), "
+                "or configure with -DCANDLESDK_BUILD_MDGUI=OFF.")
+        endif()
+    endif()
 endif()
 
 add_library(imgui STATIC
@@ -123,10 +144,13 @@ else()
 endif()
 
 if(WIN32)
+    # Shared with candletool; see tools/README.md
+    set(CANDLESDK_WIN_DRIVER ${CMAKE_CURRENT_SOURCE_DIR}/../tools/candlesdk-win-driver.exe)
+
     add_executable(candlesdk-win-driver IMPORTED)
-    set_property(TARGET candlesdk-win-driver PROPERTY IMPORTED_LOCATION "${CMAKE_CURRENT_SOURCE_DIR}/tools/candlesdk-win-driver.exe")
-   
-    install(PROGRAMS ${CMAKE_CURRENT_SOURCE_DIR}/tools/candlesdk-win-driver.exe DESTINATION bin COMPONENT candlegui)
+    set_property(TARGET candlesdk-win-driver PROPERTY IMPORTED_LOCATION "${CANDLESDK_WIN_DRIVER}")
+
+    install(PROGRAMS ${CANDLESDK_WIN_DRIVER} DESTINATION bin COMPONENT candlegui)
     
     target_compile_definitions(mdgui PRIVATE DEFAULT_custom_CONFIG_DIR="${CMAKE_INSTALL_SYSCONFDIR}/custom/config")
 elseif(UNIX)

@@ -1,6 +1,3 @@
 [submodule "commons/googletest"]
 	path = commons/googletest
 	url = https://github.com/google/googletest.git
-[submodule "candletool/3rd_party/CLI11"]
-	path = candletool/3rd_party/CLI11
-	url = https://github.com/CLIUtils/CLI11.git

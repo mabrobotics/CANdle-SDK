@@ -386,20 +386,12 @@ jobs:
       - name: Allow git to read the checked out repository
         run: git config --global --add safe.directory '*'
 
-      - name: Install dependencies and Windows GLFW3
-        run: |
-          apt-get update && apt-get install -y wget unzip pkg-config mingw-w64 nodejs
-          wget -qO glfw.zip https://github.com/glfw/glfw/releases/download/3.4/glfw-3.4.bin.WIN64.zip
-          unzip -q glfw.zip -d /opt/glfw
-          mkdir -p /opt/glfw/pkgconfig
-          echo -e "prefix=/opt/glfw/glfw-3.4.bin.WIN64\nlibdir=\${prefix}/lib-mingw-w64\nincludedir=\${prefix}/include\nName: GLFW\nDescription: GLFW\nVersion: 3.4\nLibs: -L\${libdir} -lglfw3 -lgdi32 -lopengl32\nCflags: -I\${includedir}" > /opt/glfw/pkgconfig/glfw3.pc
+      - name: Install dependencies
+        # GLFW is vendored in candlegui/third_party/glfw and linked statically,
+        # so nothing needs to be downloaded here.
+        run: apt-get update && apt-get install -y mingw-w64 nodejs
 
       - name: Build
-        env:
-          PKG_CONFIG_PATH: /opt/glfw/pkgconfig
-          CFLAGS: "-I/opt/glfw/glfw-3.4.bin.WIN64/include"
-          CXXFLAGS: "-I/opt/glfw/glfw-3.4.bin.WIN64/include"
-          LDFLAGS: "-L/opt/glfw/glfw-3.4.bin.WIN64/lib-mingw-w64"
         run: ./launch/buildForWindows.sh -DCANDLESDK_VERSION_TAG_OVERRIDE=$CANDLESDK_VERSION_TAG_OVERRIDE
 
       - name: Store artifacts
