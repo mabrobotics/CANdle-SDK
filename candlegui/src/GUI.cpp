@@ -228,7 +228,7 @@ void GraphicInterface::drawMenuTopBar()
         bool showDiscover =
             m_data->discoverOngoing && ((currentPage == SelectedPage_E::MONITOR) ||
                                         (currentPage == SelectedPage_E::TEST_SCRIPT));
-        bool showRecording    = currentPage == SelectedPage_E::TUNING;
+        bool showRecording    = currentPage != SelectedPage_E::MONITOR;
         bool showCandleStatus = currentPage != SelectedPage_E::BUS_INFO;
 
         if (showCandleStatus)

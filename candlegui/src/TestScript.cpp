@@ -96,6 +96,7 @@ void TestScript::drawMainScriptMenu()
         bool instructionStarted = m_data->instructionOngoing;
         bool discoverOngoing    = m_data->discoverOngoing;
         bool buttonEstopPressed = m_data->estopButtonPressed;
+        bool recording          = m_data->recordDuringScriptTest.load();
         bool disabled = testOngoing || instructionStarted || discoverOngoing || buttonEstopPressed;
         bool clickedOnBlock = false;
         int  moveFrom = -1, moveTo = -1, insertType = -1, insertAt = -1;
@@ -123,6 +124,17 @@ void TestScript::drawMainScriptMenu()
 
         ImGui::SameLine();
         drawStopInstructionButton();
+
+        ImGui::SameLine();
+        GuiStyle::checkboxStyle();
+        ImGui::SetCursorPosY(ImGui::GetCursorPosY() +
+                             (GuiStyle::mediumButtonHeight - ImGui::GetFrameHeight()) * 0.5f);
+        if (ImGui::Checkbox("##Enable recording", &recording))
+            m_data->recordDuringScriptTest.store(recording);
+        GuiStyle::endCheckboxStyle();
+
+        ImGui::SameLine();
+        ImGui::Text("Record Test");
 
         ImGui::EndDisabled();
 

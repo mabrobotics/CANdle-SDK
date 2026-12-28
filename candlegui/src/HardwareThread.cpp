@@ -886,7 +886,7 @@ void HardwareThread::candleLoop(std::atomic<bool>& isRunning)
         std::chrono::steady_clock::now();
     static bool                           hardwareLastTestStarted = false;
     bool                                  wasRecording            = false;
-    bool                                  wasTestStarted          = false;
+    bool                                  wasRecordingStarted     = false;
     bool                                  recordingStartedByTest  = false;
     std::chrono::steady_clock::time_point recordStartTime = std::chrono::steady_clock::now();
 
@@ -906,6 +906,12 @@ void HardwareThread::candleLoop(std::atomic<bool>& isRunning)
             m_data->buttonClearErrorsDiagnosedPressed.exchange(false);
         bool buttonSavePressed = m_data->buttonSavePressed.exchange(false);
         bool estopPressed      = m_data->estopButtonPressed;
+
+        mab::MdMode_E currentMode;
+        mab::canId_t  currentDiagnosedMD = m_data->selectedMDForDiagnosticsID;
+
+        currentMode = m_data->currentMode;
+        chosenID    = m_data->chosenID;
 
         {
             std::lock_guard<std::mutex> lock(m_data->mtx);
@@ -939,25 +945,21 @@ void HardwareThread::candleLoop(std::atomic<bool>& isRunning)
         if (slowTick)
             lastSlowTime = statusNow;
 
-        mab::MdMode_E currentMode;
-        mab::canId_t  currentDiagnosedMD = m_data->selectedMDForDiagnosticsID;
+        const bool startRecording = (testStarted && m_data->recordDuringTest.load()) ||
+                                    (scriptRunning && m_data->recordDuringScriptTest.load());
 
-        currentMode = m_data->currentMode;
-        chosenID    = m_data->chosenID;
-
-        if (testStarted && !wasTestStarted && m_data->recordDuringTest.load() &&
-            !m_data->recording.load())
+        if (startRecording && !wasRecordingStarted && !m_data->recording.load())
         {
             m_data->recording.store(true);
             recordingStartedByTest = true;
         }
 
-        if (!testStarted && wasTestStarted && recordingStartedByTest)
+        if (!startRecording && wasRecordingStarted && recordingStartedByTest)
         {
             m_data->recording.store(false);
             recordingStartedByTest = false;
         }
-        wasTestStarted = testStarted;
+        wasRecordingStarted = startRecording;
 
         const bool isRecording = m_data->recording.load(std::memory_order_acquire);
         if (isRecording && !wasRecording)

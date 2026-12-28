@@ -259,6 +259,7 @@ struct commonMemory_S
 
     std::atomic<bool>           recording{false};
     std::atomic<bool>           recordDuringTest{false};
+    std::atomic<bool>           recordDuringScriptTest{false};
     std::atomic<uint64_t>       recSamplesWritten{0};
     std::vector<RecordSample_S> recPending;
 
