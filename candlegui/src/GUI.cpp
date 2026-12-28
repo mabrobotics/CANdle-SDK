@@ -368,7 +368,7 @@ void GraphicInterface::drawTestMenuBar()
 
         drawTestManualButton();
         ImGui::SameLine();
-        drawHelper(
+        GuiStyle::drawHelper(
             "Test MANUAL - hold button for manually controlled test.\nTest AUTO - press button for "
             "automatically provided test. Test ends when set value is in target window.");
 
@@ -1329,9 +1329,9 @@ void GraphicInterface::drawSaveButton()
     GuiStyle::endButtonImportantStyle();
 
     ImGui::SameLine();
-    drawHelper(
-        "Choose this option only if you want to save configuration to drive's permament "
-        "memory.\nSetting not neceserry for testing.");
+    GuiStyle::drawHelper(
+        "Choose this option only if you want to save configuration to drive's permanent "
+        "memory.\nSetting not necessary for testing.");
 
     if (!selectedMode || currentMode == mab::MdMode_E::IDLE || buttonAutomaticTestPressed ||
         buttonManualTestPressed)
@@ -1349,7 +1349,7 @@ void GraphicInterface::drawSaveButton()
 
         ImVec2 windowSize = ImGui::GetWindowSize();
 
-        ImGui::Text("This action will overwrite your current config in drive's permament memory.");
+        ImGui::Text("This action will overwrite your current config in drive's permanent memory.");
         ImGui::Text("Are you sure you want to continue?");
         ImGui::Separator();
 
@@ -1508,28 +1508,6 @@ void GraphicInterface::drawCheckboxEnableRecording()
     if (disabled)
     {
         ImGui::EndDisabled();
-    }
-}
-
-/*
-
-Helper
-
-*/
-
-void GraphicInterface::drawHelper(const char* description)
-{
-    ImGui::SetWindowFontScale(1.2f);
-    ImGui::TextDisabled("(?)");
-    ImGui::SetWindowFontScale(1.0f);
-
-    if (ImGui::IsItemHovered())
-    {
-        ImGui::BeginTooltip();
-        ImGui::PushTextWrapPos(ImGui::GetFontSize() * 35.0f);
-        ImGui::TextUnformatted(description);
-        ImGui::PopTextWrapPos();
-        ImGui::EndTooltip();
     }
 }
 

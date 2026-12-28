@@ -300,6 +300,22 @@ void GuiStyle::centerText(const char* text)
     ImGui::TextUnformatted(text);
 }
 
+void GuiStyle::drawHelper(const char* description)
+{
+    ImGui::SetWindowFontScale(1.2f);
+    ImGui::TextDisabled("(?)");
+    ImGui::SetWindowFontScale(1.0f);
+
+    if (ImGui::IsItemHovered())
+    {
+        ImGui::BeginTooltip();
+        ImGui::PushTextWrapPos(ImGui::GetFontSize() * 35.0f);
+        ImGui::TextUnformatted(description);
+        ImGui::PopTextWrapPos();
+        ImGui::EndTooltip();
+    }
+}
+
 bool GuiStyle::drawBigInputFloat(const char* label,
                                  float*      v,
                                  float       step,

@@ -174,9 +174,6 @@ class GraphicInterface
     void drawCursorMenu();
     void drawCheckboxEnableRecording();
 
-    // Helper
-    void drawHelper(const char* description);
-
     // Parameters setters etc.
     void drawParametersVelocity();
     void drawParametersPosition();

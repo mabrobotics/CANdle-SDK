@@ -101,6 +101,7 @@ namespace GuiStyle
 
     // Helper functions
     void centerText(const char* text);
+    void drawHelper(const char* description);
     bool drawBigInputFloat(const char* label,
                            float*      v,
                            float       step,
