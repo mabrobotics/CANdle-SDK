@@ -88,5 +88,6 @@ class MonitorMenu
     void                  refreshMDStatus();
     void                  cellFloat(float v, const char* fmt);
     void                  setBrowsePath(const std::filesystem::path& path);
+    void                  plotHelper();
     std::filesystem::path defaultExportDir();
 };

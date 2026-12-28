@@ -72,6 +72,9 @@ void MonitorMenu::drawActuatorMenu()
         ImGui::Text("Actuators");
         ImGui::PopFont();
 
+        ImGui::SameLine();
+        GuiStyle::drawHelper("Click on coloured square to hide plots for specific MD.");
+
         if (!MonitorMenuMDStatus.empty())
         {
             for (size_t i = 0; i < MonitorMenuMDStatus.size(); i++)
@@ -153,6 +156,9 @@ void MonitorMenu::drawPlotsMenu()
             ImGui::PushFont(nullptr, GuiStyle::headerFontSize);
             ImGui::Text("Velocity");
             ImGui::PopFont();
+
+            plotHelper();
+
             drawVelocityPlots();
         }
         ImGui::EndChild();
@@ -166,6 +172,9 @@ void MonitorMenu::drawPlotsMenu()
                 ImGui::PushFont(nullptr, GuiStyle::headerFontSize);
                 ImGui::Text("Position");
                 ImGui::PopFont();
+
+                plotHelper();
+
                 drawPositionPlots();
             }
             ImGui::EndChild();
@@ -176,6 +185,9 @@ void MonitorMenu::drawPlotsMenu()
             ImGui::PushFont(nullptr, GuiStyle::headerFontSize);
             ImGui::Text("Torque");
             ImGui::PopFont();
+
+            plotHelper();
+
             drawTorquePlots();
         }
         ImGui::EndChild();
@@ -769,6 +781,15 @@ void MonitorMenu::setBrowsePath(const std::filesystem::path& path)
     browsePath = path;
     snprintf(pathBuf, sizeof(pathBuf), "%s", path.string().c_str());
     pathError = false;
+}
+
+void MonitorMenu::plotHelper()
+{
+    ImGui::SameLine();
+    GuiStyle::drawHelper(
+        "Line is a moving average of the last 20 samples. \nShaded area shows the 5-95% range of "
+        "those samples\n"
+        "(the lowest and highest sample are left out).");
 }
 
 void MonitorMenu::updateRecordingState()

@@ -205,4 +205,7 @@ class GraphicInterface
     void drawValuesVelocity();
     void drawValuesPosition();
     void drawValuesTorque();
+
+    // Helpers
+    void drawSplitterLine(bool horizontal);
 };

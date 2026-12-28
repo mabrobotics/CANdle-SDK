@@ -707,6 +707,7 @@ void GraphicInterface::drawMainMenu()
             drawVelocityPlot(ImVec2(-1, topHeight), plotFlags);
 
             ImGui::InvisibleButton("h_splitter", ImVec2(-1, resizeButton));
+            drawSplitterLine(true);
             if (ImGui::IsItemHovered() || ImGui::IsItemActive())
                 ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeNS);
 
@@ -720,6 +721,7 @@ void GraphicInterface::drawMainMenu()
             ImGui::SameLine(0.0f, 0.0f);
 
             ImGui::InvisibleButton("v_splitter", ImVec2(resizeButton, remainingHeight));
+            drawSplitterLine(false);
             if (ImGui::IsItemHovered() || ImGui::IsItemActive())
                 ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
 
@@ -747,6 +749,7 @@ void GraphicInterface::drawMainMenu()
             drawPositionPlot(ImVec2(-1, topHeight), plotFlags);
 
             ImGui::InvisibleButton("h_splitter", ImVec2(-1, resizeButton));
+            drawSplitterLine(true);
             if (ImGui::IsItemHovered() || ImGui::IsItemActive())
                 ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeNS);
 
@@ -760,6 +763,7 @@ void GraphicInterface::drawMainMenu()
             ImGui::SameLine(0.0f, 0.0f);
 
             ImGui::InvisibleButton("v_splitter", ImVec2(resizeButton, remainingHeight));
+            drawSplitterLine(false);
             if (ImGui::IsItemHovered() || ImGui::IsItemActive())
                 ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
 
@@ -1330,8 +1334,9 @@ void GraphicInterface::drawSaveButton()
 
     ImGui::SameLine();
     GuiStyle::drawHelper(
-        "Choose this option only if you want to save configuration to drive's permanent "
-        "memory.\nSetting not necessary for testing.");
+        "NOT NECESSARY FOR TESTING \nChoose this option only if you want to save configuration to "
+        "drive's permanent "
+        "memory.");
 
     if (!selectedMode || currentMode == mab::MdMode_E::IDLE || buttonAutomaticTestPressed ||
         buttonManualTestPressed)
@@ -2607,5 +2612,23 @@ const char* GraphicInterface::getModeName(mab::MdMode_E mode)
             return "Position Profile";
         default:
             return "Unknown mode";
+    }
+}
+
+void GraphicInterface::drawSplitterLine(bool horizontal)
+{
+    ImVec2 min   = ImGui::GetItemRectMin();
+    ImVec2 max   = ImGui::GetItemRectMax();
+    ImU32  color = ImGui::GetColorU32(ImGuiCol_Text, 0.12f);
+
+    if (horizontal)
+    {
+        float y = std::floor((min.y + max.y) * 0.5f);
+        ImGui::GetWindowDrawList()->AddLine(ImVec2(min.x, y), ImVec2(max.x, y), color);
+    }
+    else
+    {
+        float x = std::floor((min.x + max.x) * 0.5f);
+        ImGui::GetWindowDrawList()->AddLine(ImVec2(x, min.y), ImVec2(x, max.y), color);
     }
 }

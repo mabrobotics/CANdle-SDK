@@ -54,6 +54,9 @@ void TestScript::drawSelectBlocksMenu()
         ImGui::Text("Code Blocks Selection");
         ImGui::PopFont();
 
+        ImGui::SameLine();
+        GuiStyle::drawHelper("Drag code blocks onto the grid to build your program.");
+
         for (int group = 0; group < CodeGroupType_E::GROUP_COUNTER; group++)
         {
             ImGui::Text("%s", groupNames[group]);
