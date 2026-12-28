@@ -587,7 +587,8 @@ bool MonitorMenu::drawFolderBrowserPopup(const char* popupId, std::filesystem::p
 
 void MonitorMenu::drawDevicePlot(PlotSignal_E signal, const char* plotId, const char* yLabel)
 {
-    const int devices = m_data->devicePlotsCount.load(std::memory_order_acquire);
+    const bool smooth  = (signal != PlotSignal_E::MOSFET_TEMP);
+    const int  devices = m_data->devicePlotsCount.load(std::memory_order_acquire);
 
     float startTime   = 0.0f;
     float currentTime = 0.0f;
@@ -607,10 +608,14 @@ void MonitorMenu::drawDevicePlot(PlotSignal_E signal, const char* plotId, const 
         currentTime = first ? newest : std::max(currentTime, newest);
         first       = false;
     }
+
+    if (smooth)
+        startTime = std::max(startTime, currentTime - WINDOW_SECONDS);
     if (currentTime <= startTime)
         currentTime = startTime + 1.0f;
 
     ImPlot::PushStyleColor(ImPlotCol_FrameBg, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
+    ImPlot::PushStyleVar(ImPlotStyleVar_FitPadding, ImVec2(0.0f, 0.1f));
 
     if (ImPlot::BeginPlot(plotId, ImGui::GetContentRegionAvail()))
     {
@@ -640,20 +645,69 @@ void MonitorMenu::drawDevicePlot(PlotSignal_E signal, const char* plotId, const 
             if (row < 0 || plotHidden[row])
                 continue;
 
-            const int pointsCount = static_cast<int>(std::min(n, DevicePlot_S::SIZE));
-
-            ImPlotSpec spec;
-            spec.Offset = (n < DevicePlot_S::SIZE) ? 0 : static_cast<int>(n % DevicePlot_S::SIZE);
+            const uint32_t stored = std::min(n, DevicePlot_S::SIZE);
+            const float*   values = p.signal(signal);
 
             char label[16];
             std::snprintf(label, sizeof(label), "MD %u", static_cast<unsigned>(p.id));
 
-            ImPlot::PlotLine(label, p.time, p.signal(signal), pointsCount, spec);
+            ImPlotSpec lineSpec;
+            lineSpec.LineWeight = 2.0f;
+
+            if (!smooth)
+            {
+                lineSpec.Offset =
+                    (n < DevicePlot_S::SIZE) ? 0 : static_cast<int>(n % DevicePlot_S::SIZE);
+                ImPlot::PlotLine(label, p.time, values, static_cast<int>(stored), lineSpec);
+                continue;
+            }
+
+            static std::vector<float> time, mean, low, high;
+            time.clear();
+            mean.clear();
+            low.clear();
+            high.clear();
+
+            const uint32_t oldestIdx = n - stored;
+            for (uint32_t end = n - n % STEP_SAMPLES; end >= oldestIdx + AVG_SAMPLES;
+                 end -= STEP_SAMPLES)
+            {
+                float sorted[AVG_SAMPLES];
+                float sum = 0.0f;
+                for (uint32_t k = 0; k < AVG_SAMPLES; k++)
+                {
+                    sorted[k] = values[(end - AVG_SAMPLES + k) % DevicePlot_S::SIZE];
+                    sum += sorted[k];
+                }
+                std::sort(sorted, sorted + AVG_SAMPLES);
+
+                const uint32_t cut = AVG_SAMPLES * 5 / 100;
+                const float    t   = p.time[(end - AVG_SAMPLES / 2) % DevicePlot_S::SIZE];
+
+                time.push_back(t);
+                mean.push_back(sum / AVG_SAMPLES);
+                low.push_back(sorted[cut]);
+                high.push_back(sorted[AVG_SAMPLES - 1 - cut]);
+
+                if (t < startTime)
+                    break;
+            }
+            if (time.empty())
+                continue;
+
+            const int points = static_cast<int>(time.size());
+
+            ImPlotSpec bandSpec;
+            bandSpec.FillAlpha = 0.25f;
+
+            ImPlot::PlotShaded(label, time.data(), low.data(), high.data(), points, bandSpec);
+            ImPlot::PlotLine(label, time.data(), mean.data(), points, lineSpec);
         }
 
         ImPlot::EndPlot();
     }
 
+    ImPlot::PopStyleVar();
     ImPlot::PopStyleColor();
 }
 

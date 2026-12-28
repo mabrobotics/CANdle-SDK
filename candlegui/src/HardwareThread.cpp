@@ -871,7 +871,6 @@ void HardwareThread::init()
     candle = nullptr;
 
     min = 0;
-    max = 100;
 
     timeoutCounter = 0;
     mds.clear();
@@ -1046,9 +1045,6 @@ void HardwareThread::candleLoop(std::atomic<bool>& isRunning)
                 m_data->discoverOngoing = false;
                 m_data->selectedMD      = false;
 
-                min = 0;
-                max = 100;
-
                 mab::detachCandle(candle);
                 candle = nullptr;
             }
@@ -1067,9 +1063,6 @@ void HardwareThread::candleLoop(std::atomic<bool>& isRunning)
                 buttonDiscoverMdPressed = false;
                 m_data->discoverOngoing = false;
                 m_data->selectedMD      = false;
-
-                min = 0;
-                max = 100;
 
                 mab::detachCandle(candle);
                 candle = nullptr;
@@ -1095,6 +1088,7 @@ void HardwareThread::candleLoop(std::atomic<bool>& isRunning)
             if (buttonDiscoverMdPressed)
             {
                 m_data->discoverOngoing = true;
+                min                     = 0;
                 {
                     std::lock_guard<std::mutex> lock(m_data->mtx);
                     mds.clear();
@@ -1105,18 +1099,22 @@ void HardwareThread::candleLoop(std::atomic<bool>& isRunning)
 
             if (m_data->discoverOngoing)
             {
-                for (const mab::canId_t& id : mab::MD::discoverMDs(candle, min, max))
+                for (const mab::canId_t& id :
+                     mab::MD::discoverMDs(candle, min, min + DISCOVER_STEP))
                 {
+                    if (findMD(id) != nullptr)
+                        continue;
+
                     mds.push_back(std::make_unique<mab::MD>(id, candle));
                     mdListChanged = true;
                 }
-                min += 100;
-                max += 100;
-                if (max > MAX_VALID_ID)
+
+                min += DISCOVER_STEP;
+
+                if (min > MAX_VALID_ID)
                 {
                     m_data->discoverOngoing = false;
                     min                     = 0;
-                    max                     = 100;
                 }
             }
 
@@ -1284,8 +1282,6 @@ void HardwareThread::candleLoop(std::atomic<bool>& isRunning)
 
                     if (buttonSelectMdPressed)
                     {
-                        min = 0;
-                        max = 100;
                         md.init();
                         downloadParameters(md);
                     }
@@ -1567,7 +1563,8 @@ void HardwareThread::candleLoop(std::atomic<bool>& isRunning)
 
                     m_data->mdStatus.swap(mdStatusLocal);
                 }
-                mdListChanged  = false;
+                mdListChanged = false;
+
                 lastStatusTime = statusNow;
             }
         }

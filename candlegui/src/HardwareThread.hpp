@@ -28,8 +28,8 @@ class HardwareThread
     // ID config
     const mab::canId_t MAX_VALID_ID        = 0x7FF;
     const int          MAX_CONNECT_RETRIES = 100;
+    const int          DISCOVER_STEP       = 5;
     mab::canId_t       min                 = 0;
-    mab::canId_t       max                 = 100;
 
     // Timers
     static constexpr std::chrono::milliseconds STATUS_PERIOD{100};

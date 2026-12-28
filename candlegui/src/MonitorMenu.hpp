@@ -60,7 +60,10 @@ class MonitorMenu
     bool drawFolderBrowserPopup(const char* popupId, std::filesystem::path& result);
 
     // Draw Plots
-    bool plotHidden[8] = {};  // TODO MAX_ACTUATORS
+    bool                      plotHidden[20] = {};  // TODO MAX_ACTUATORS
+    static constexpr float    WINDOW_SECONDS = 60.0f;
+    static constexpr uint32_t AVG_SAMPLES    = 20;
+    static constexpr uint32_t STEP_SAMPLES   = 5;
 
     void drawDevicePlot(PlotSignal_E signal, const char* plotId, const char* yLabel);
 
