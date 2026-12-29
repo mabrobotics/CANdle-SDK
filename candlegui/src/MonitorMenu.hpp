@@ -37,8 +37,14 @@ class MonitorMenu
     bool                     exportOk          = false;
 
     // Logging CLI
-    bool logAutoScroll    = true;
-    bool openBiggerScreen = false;
+    bool logAutoScroll       = true;
+    bool openBiggerScreenCLI = false;
+
+    // Plots variables
+    bool openBiggerScreenVel        = false;
+    bool openBiggerScreenPos        = false;
+    bool openBiggerScreenTrq        = false;
+    bool openBiggerScreenMosfetTemp = false;
 
     // Testing
     std::filesystem::path exportDir;

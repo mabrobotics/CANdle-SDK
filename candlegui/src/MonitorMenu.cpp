@@ -37,7 +37,7 @@ void MonitorMenu::drawMonitorMenu()
     ImGui::EndChild();
 
     float middleColumnWidth =
-        openBiggerScreen ? halfOfMiddleMenuWidth : GuiStyle::middleWindowWidth;
+        openBiggerScreenCLI ? halfOfMiddleMenuWidth : GuiStyle::middleWindowWidth;
     ImGui::SameLine();
     if (ImGui::BeginChild("Middle Column Monitor",
                           ImVec2(middleColumnWidth, 0),
@@ -137,35 +137,52 @@ void MonitorMenu::drawPlotsMenu()
     {
         const ImVec2 avail   = ImGui::GetContentRegionAvail();
         const ImVec2 spacing = ImGui::GetStyle().ItemSpacing;
-        ImVec2       cellSize;
-        cellSize.y = (avail.y - spacing.y) * 0.5f;
-        if (openBiggerScreen)
-        {
-            cellSize.x = avail.x;
-        }
-        else
-        {
-            cellSize.x            = (avail.x - spacing.x) * 0.5f;
-            halfOfMiddleMenuWidth = cellSize.x;
-        }
-        recordDataMenuHeight = cellSize.y;
+
+        const bool anyBigger = openBiggerScreenVel || openBiggerScreenPos || openBiggerScreenTrq ||
+                               openBiggerScreenMosfetTemp;
+
+        const bool showVel = openBiggerScreenVel || !anyBigger;
+        const bool showPos = openBiggerScreenPos || (!anyBigger && !openBiggerScreenCLI);
+        const bool showTrq = openBiggerScreenTrq || !anyBigger;
+        const bool showMosfetTemp =
+            openBiggerScreenMosfetTemp || (!anyBigger && !openBiggerScreenCLI);
+
+        const float halfWidth  = (avail.x - spacing.x) * 0.5f;
+        const float halfHeight = (avail.y - spacing.y) * 0.5f;
+
+        if (!openBiggerScreenCLI)
+            halfOfMiddleMenuWidth = halfWidth;
+        recordDataMenuHeight = halfHeight;
+
+        ImVec2 cellSize(openBiggerScreenCLI ? avail.x : halfWidth, halfHeight);
+        if (anyBigger)
+            cellSize = avail;
 
         GuiStyle::childOuterStyle();
-        if (ImGui::BeginChild("##Plot1", cellSize, ImGuiChildFlags_Borders))
+
+        if (showVel)
         {
-            ImGui::PushFont(nullptr, GuiStyle::headerFontSize);
-            ImGui::Text("Velocity");
-            ImGui::PopFont();
+            if (ImGui::BeginChild("##Plot1", cellSize, ImGuiChildFlags_Borders))
+            {
+                ImGui::PushFont(nullptr, GuiStyle::headerFontSize);
+                ImGui::Text("Velocity");
+                ImGui::PopFont();
 
-            plotHelper();
+                plotHelper();
 
-            drawVelocityPlots();
+                ImGui::SameLine();
+                if (GuiStyle::buttonResize("##ResizeLogVel"))
+                    openBiggerScreenVel = !openBiggerScreenVel;
+
+                drawVelocityPlots();
+            }
+            ImGui::EndChild();
         }
-        ImGui::EndChild();
 
-        if (!openBiggerScreen)
+        if (showPos)
         {
-            ImGui::SameLine();
+            if (!anyBigger)
+                ImGui::SameLine();
 
             if (ImGui::BeginChild("##Plot2", cellSize, ImGuiChildFlags_Borders))
             {
@@ -175,32 +192,49 @@ void MonitorMenu::drawPlotsMenu()
 
                 plotHelper();
 
+                ImGui::SameLine();
+                if (GuiStyle::buttonResize("##ResizeLogPos"))
+                    openBiggerScreenPos = !openBiggerScreenPos;
+
                 drawPositionPlots();
             }
             ImGui::EndChild();
         }
 
-        if (ImGui::BeginChild("##Plot3", cellSize, ImGuiChildFlags_Borders))
+        if (showTrq)
         {
-            ImGui::PushFont(nullptr, GuiStyle::headerFontSize);
-            ImGui::Text("Torque");
-            ImGui::PopFont();
+            if (ImGui::BeginChild("##Plot3", cellSize, ImGuiChildFlags_Borders))
+            {
+                ImGui::PushFont(nullptr, GuiStyle::headerFontSize);
+                ImGui::Text("Torque");
+                ImGui::PopFont();
 
-            plotHelper();
+                plotHelper();
 
-            drawTorquePlots();
+                ImGui::SameLine();
+                if (GuiStyle::buttonResize("##ResizeLogTrq"))
+                    openBiggerScreenTrq = !openBiggerScreenTrq;
+
+                drawTorquePlots();
+            }
+            ImGui::EndChild();
         }
-        ImGui::EndChild();
 
-        if (!openBiggerScreen)
+        if (showMosfetTemp)
         {
-            ImGui::SameLine();
+            if (!anyBigger)
+                ImGui::SameLine();
 
             if (ImGui::BeginChild("##Plot4", cellSize, ImGuiChildFlags_Borders))
             {
                 ImGui::PushFont(nullptr, GuiStyle::headerFontSize);
                 ImGui::Text("MOSFET temperature");
                 ImGui::PopFont();
+
+                ImGui::SameLine();
+                if (GuiStyle::buttonResize("##ResizeLogMosfetTemp"))
+                    openBiggerScreenMosfetTemp = !openBiggerScreenMosfetTemp;
+
                 drawMosfetTempPlots();
             }
             ImGui::EndChild();
@@ -314,7 +348,7 @@ void MonitorMenu::drawLogCliMenu()
 
         ImGui::SameLine();
         if (GuiStyle::buttonResize("##ResizeLog"))
-            openBiggerScreen = !openBiggerScreen;
+            openBiggerScreenCLI = !openBiggerScreenCLI;
 
         LogBuffer& log = *m_data->loggerCli;
 
