@@ -422,7 +422,7 @@ void BusActuatorMenu::drawScanBusButton()
     GuiStyle::buttonStyle();
     if (ImGui::Button(label.c_str(), candleInfoButtonWidth))
     {
-        m_data->buttonDiscoverMdPressed = true;
+        m_data->buttonDiscoverCandlePressed = true;
     }
     GuiStyle::endButtonStyle();
     if (m_data->discoverOngoing)

@@ -351,6 +351,7 @@ struct commonMemory_S
     std::atomic<bool> instructionStopped{false};
 
     std::atomic<bool> buttonDiscoverMdPressed{false};
+    std::atomic<bool> buttonDiscoverCandlePressed{false};
     std::atomic<bool> buttonSelectMdPressed{false};
     std::atomic<bool> buttonSelectMDForDiagnosticsPressed{false};
     std::atomic<bool> buttonManualTestPressed{false};
