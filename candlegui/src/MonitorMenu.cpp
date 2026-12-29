@@ -647,8 +647,20 @@ void MonitorMenu::drawDevicePlot(PlotSignal_E signal, const char* plotId, const 
         if (n == 0)
             continue;
 
-        const float oldest = (n < DevicePlot_S::SIZE) ? p.time[0] : p.time[n % DevicePlot_S::SIZE];
-        const float newest = p.time[(n - 1) % DevicePlot_S::SIZE];
+        const uint32_t stored = std::min(n, DevicePlot_S::SIZE);
+        if (smooth && stored < AVG_SAMPLES)
+            continue;
+
+        uint32_t oldestIdx = n - stored;
+        uint32_t newestIdx = n - 1;
+        if (smooth)
+        {
+            oldestIdx += AVG_SAMPLES / 2;
+            newestIdx = n - AVG_SAMPLES / 2;
+        }
+
+        const float oldest = p.time[oldestIdx % DevicePlot_S::SIZE];
+        const float newest = p.time[newestIdx % DevicePlot_S::SIZE];
 
         startTime   = first ? oldest : std::min(startTime, oldest);
         currentTime = first ? newest : std::max(currentTime, newest);
@@ -715,8 +727,8 @@ void MonitorMenu::drawDevicePlot(PlotSignal_E signal, const char* plotId, const 
             high.clear();
 
             const uint32_t oldestIdx = n - stored;
-            for (uint32_t end = n - n % STEP_SAMPLES; end >= oldestIdx + AVG_SAMPLES;
-                 end -= STEP_SAMPLES)
+            for (uint32_t end = n; end >= oldestIdx + AVG_SAMPLES;
+                 end -= (end % STEP_SAMPLES != 0) ? end % STEP_SAMPLES : STEP_SAMPLES)
             {
                 float sorted[AVG_SAMPLES];
                 float sum = 0.0f;
