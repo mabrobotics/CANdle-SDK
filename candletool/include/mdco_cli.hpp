@@ -33,8 +33,12 @@ namespace mab
         std::shared_ptr<CandleBuilder> m_candleBuilder;
         CANdleToolCtx_S                m_ctx;
 
+        /// @param allowLegacy true to also accept drives older than LEGACY_EDS_BELOW_FW_MAJOR,
+        /// described by the legacy .eds
         std::unique_ptr<MDCO, std::function<void(MDCO*)>> getMdco(
-            const std::shared_ptr<canId_t> mdCanId, std::shared_ptr<EDSObjectDictionary> od);
+            const std::shared_ptr<canId_t>       mdCanId,
+            std::shared_ptr<EDSObjectDictionary> od,
+            bool                                 allowLegacy = false);
 
         /// @brief .eds files the installation provides, read when the dictionary is loaded
         EdsPaths_S m_edsPaths;
@@ -42,7 +46,8 @@ namespace mab
         struct CalibrationOptions
         {
             CalibrationOptions(CLI::App* rootCli)
-                : calibrationOfEncoder(std::make_shared<std::string>("main"))
+                : calibrationOfEncoder(std::make_shared<std::string>("main")),
+                  autodetect(std::make_shared<bool>(false))
             {
                 optionsMap = std::map<std::string, CLI::Option*>{
 
@@ -52,10 +57,16 @@ namespace mab
                                       *calibrationOfEncoder,
                                       "Type of encoder calibration to perform. "
                                       "Possible values: main, aux.")
-                         ->default_val("main")}};
+                         ->default_val("main")},
+                    {"autodetect",
+                     rootCli->add_flag("--autodetect",
+                                       *autodetect,
+                                       "Clear motor resistance and inductance first, so "
+                                       "the calibration measures them again.")}};
             }
 
             const std::shared_ptr<std::string>  calibrationOfEncoder;
+            const std::shared_ptr<bool>         autodetect;
             std::map<std::string, CLI::Option*> optionsMap;
         };
 
@@ -80,15 +91,20 @@ namespace mab
 
         struct CanOptions
         {
-            CanOptions(CLI::App* rootCli) : canId(std::make_shared<canId_t>(10))
+            CanOptions(CLI::App* rootCli)
+                : canId(std::make_shared<canId_t>(10)), save(std::make_shared<bool>(false))
             {
                 optionsMap = std::map<std::string, CLI::Option*>{
                     {"id",
                      rootCli
                          ->add_option("--new_id", *canId, "New CAN node id for the MD controller.")
-                         ->required()}};
+                         ->required()},
+                    {"save",
+                     rootCli->add_flag(
+                         "--save", *save, "Save the new CAN id to the MD controller.")}};
             }
             const std::shared_ptr<canId_t> canId;
+            const std::shared_ptr<bool>    save;
 
             std::map<std::string, CLI::Option*> optionsMap;
         };
@@ -96,7 +112,9 @@ namespace mab
         struct ReadOptions
         {
             ReadOptions(CLI::App* rootCli)
-                : index(std::make_shared<u16>(0)), subindex(std::make_shared<std::optional<u8>>())
+                : index(std::make_shared<u16>(0)),
+                  subindex(std::make_shared<std::optional<u8>>()),
+                  type(std::make_shared<std::string>())
             {
                 optionsMap = std::map<std::string, CLI::Option*>{
                     {"index",
@@ -104,24 +122,31 @@ namespace mab
                          ->required()},
                     {"subindex",
                      rootCli->add_option(
-                         "--subindex", *subindex, "Subindex of the object to read data from.")}};
+                         "--subindex", *subindex, "Subindex of the object to read data from.")},
+                    {"type",
+                     rootCli->add_option("-t,--type",
+                                         *type,
+                                         "Data type of an object not listed in the .eds, read by "
+                                         "its address: BOOLEAN, INTEGER8/16/32/64, "
+                                         "UNSIGNED8/16/32/64, REAL32, VISIBLE_STRING or "
+                                         "OCTET_STRING")}};
             }
 
             const std::shared_ptr<u16>               index;
             const std::shared_ptr<std::optional<u8>> subindex;
+            const std::shared_ptr<std::string>       type;
             std::map<std::string, CLI::Option*>      optionsMap;
         };
 
         struct MoveOptions
         {
-            MoveOptions(CLI::App* rootCli) : target(std::make_shared<i32>(0))
+            MoveOptions(CLI::App* rootCli, const std::string& unit)
+                : target(std::make_shared<float>(0.0f))
             {
-                rootCli
-                    ->add_option(
-                        "target", *target, "Target to reach [encoder ticks].")
+                rootCli->add_option("target", *target, "Target to reach [" + unit + "].")
                     ->required();
             }
-            const std::shared_ptr<i32>          target;
+            const std::shared_ptr<float>        target;
             std::map<std::string, CLI::Option*> optionsMap;
         };
 

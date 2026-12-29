@@ -91,7 +91,8 @@ namespace mab
             ErrorResistance        = 1,
             ErrorInductance        = 2,
             ErrorPolePairDetection = 3,
-            ErrorSetup             = 4
+            ErrorSetup             = 4,
+            ErrorTorqueBandwidth   = 5
         };
 
         std::unordered_map<CalibrationStatusBits, StatusItem_S> calibrationStatus = {
@@ -101,7 +102,9 @@ namespace mab
             {CalibrationStatusBits::ErrorInductance, StatusItem_S("Error Inductance", true)},
             {CalibrationStatusBits::ErrorPolePairDetection,
              StatusItem_S("Error Pole Pair Detection", true)},
-            {CalibrationStatusBits::ErrorSetup, StatusItem_S("Error Setup", true)}};
+            {CalibrationStatusBits::ErrorSetup, StatusItem_S("Error Setup", true)},
+            {CalibrationStatusBits::ErrorTorqueBandwidth,
+             StatusItem_S("Error Torque Bandwidth", true)}};
 
         enum class BridgeStatusBits : bitPos
         {
@@ -158,10 +161,13 @@ namespace mab
         std::unordered_map<MotionStatusBits, StatusItem_S> motionStatus = {
             {MotionStatusBits::ErrorPositionLimit, StatusItem_S("Error Position Limit", true)},
             {MotionStatusBits::ErrorVelocityLimit, StatusItem_S("Error Velocity Limit", true)},
-            {MotionStatusBits::WarningAcceleration, StatusItem_S("Warning Acceleration Clipped", false)},
+            {MotionStatusBits::WarningAcceleration,
+             StatusItem_S("Warning Acceleration Clipped", false)},
             {MotionStatusBits::WarningTorque, StatusItem_S("Warning Torque Clipped", false)},
-            {MotionStatusBits::WarningVelocity, StatusItem_S("Warning Velocity Target Clipped", false)},
-            {MotionStatusBits::WarningPosition, StatusItem_S("Warning Position Target Clipped", false)}};
+            {MotionStatusBits::WarningVelocity,
+             StatusItem_S("Warning Velocity Target Clipped", false)},
+            {MotionStatusBits::WarningPosition,
+             StatusItem_S("Warning Position Target Clipped", false)}};
 
         enum class MiscStatusBits : bitPos
         {

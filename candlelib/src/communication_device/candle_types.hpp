@@ -3,9 +3,10 @@
 #include "mab_types.hpp"
 #include <vector>
 #include <chrono>
+
+#include <unistd.h>
 #ifdef WIN32
 #include <windows.h>
-#include <unistd.h>
 #endif
 
 namespace mab

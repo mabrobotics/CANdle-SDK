@@ -101,7 +101,16 @@ if md.init() == pc.MD_Error_t.OK:
 
 ### Running the Python examples
 
-Ready-to-run scripts covering both MD and PDS control are in [examples/py](examples/py), e.g. `md_impedance.py` and `pds_example_basic.py`. Grab the folder (or the whole repo) with the [git clone](#get-the-source) instructions below, then, with `candlesdk` installed and your hardware connected, run:
+Ready-to-run scripts covering both MD and PDS control are in [examples/py](examples/py):
+
+| Script | Description |
+|---|---|
+| `md_impedance.py` | Finds the first MD on the bus and moves it 5 rad from its current position in impedance mode, printing position and torque. |
+| `md_register_access.py` | Reads and writes MD registers by name (integer and float), using the type-specific `readRegister*` / `writeRegister*` functions. |
+| `md_status.py` | Reads all MD status registers and decodes them into named flags with `decodeMDStatus`, like `candletool md info`. |
+| `pds_basic.py` | Discovers a PDS, lists its modules and reads the status of power stages, brake resistors and isolated converters. |
+
+Grab the folder (or the whole repo) with the [git clone](#get-the-source) instructions below, then, with `candlesdk` installed and your hardware connected, run:
 
 ```bash
 python3 examples/py/md_impedance.py
@@ -118,24 +127,67 @@ This section is for developers building the C++ library, candletool, or mdgui th
 ```bash
 git clone https://github.com/mabrobotics/CANdle-SDK.git
 cd CANdle-SDK
-git submodule update --init --recursive
 ```
 
-> **Note:** a zipped download of the repository will not work, since it relies on git submodules.
+> **Note:** submodules are only needed to run the unit tests (`-DMAKE_TESTS=ON`), which build against GoogleTest. Fetch them with `git submodule update --init --recursive` if you need them.
 
 ### Prerequisites
 
 #### Linux
 
 ```bash
-sudo apt install build-essential git cmake libusb-1.0-0-dev
+sudo apt install build-essential git cmake pkg-config libusb-1.0-0-dev libglfw3-dev libgl1-mesa-dev libx11-dev
 ```
+
+`libglfw3-dev`, `libgl1-mesa-dev` and `libx11-dev` are only needed for mdgui. To build without it, drop them and configure with `-DCANDLESDK_BUILD_MDGUI=OFF`.
 
 #### Windows
 
-Building requires w64devkit, which can be downloaded and configured automatically by the build script below.
+Install Git, CMake and NSIS with [winget](https://learn.microsoft.com/windows/package-manager/winget/)
+(NSIS is what `make package` uses to build the installers):
+
+```powershell
+winget install git
+winget install cmake
+winget install nsis
+```
+
+Open a new terminal afterwards so the updated `PATH` takes effect, and check
+they are visible:
+
+```powershell
+cmake --version
+makensis /VERSION
+```
+
+The compiler toolchain (w64devkit) is downloaded and set up by the build script
+below, so there is nothing else to install.
 
 You'll also need the WinUSB driver for CANdle — see the driver setup steps in [Install candletool & mdgui](#install-candletool--mdgui) above.
+
+#### macOS
+
+On a fresh Mac (Apple Silicon or Intel), install the Xcode Command Line Tools (provides `clang`, `git` and `make`):
+
+```bash
+xcode-select --install
+```
+
+Install [Homebrew](https://brew.sh) if you don't have it yet:
+
+```bash
+/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+```
+
+On Apple Silicon, follow the "Next steps" printed by the installer to add `brew` to your `PATH` (or run `eval "$(/opt/homebrew/bin/brew shellenv)"` in the current shell).
+
+Then install CMake, libusb and GLFW:
+
+```bash
+brew install cmake libusb glfw
+```
+
+GLFW is only needed for mdgui. To build without it, drop it and configure with `-DCANDLESDK_BUILD_MDGUI=OFF`.
 
 ### Build
 
@@ -175,20 +227,48 @@ Natively, from PowerShell:
 ./launch/buildForWindows.bat
 ```
 
+> **Note:** on a machine without w64devkit, the first run downloads and extracts
+> it to `C:\w64devkit`, then exits without building. Run the script a second
+> time to produce the binaries and installers.
+
 Or cross-compile from Linux using Docker:
 
 ```bash
 ./launch/runDockerForWindows.sh
 ```
 
-Both produce a `build/` directory containing the `candlelib` library and, by default, the `candletool`, `mdgui`, and example binaries.
+#### macOS
+
+```bash
+mkdir build && cd build
+cmake ..
+make -j$(sysctl -n hw.ncpu)
+```
+
+No udev rules or driver setup is needed on macOS — CANdle is accessed directly through libusb.
+
+All of the above produce a `build/` directory containing the `candlelib` library and, by default, the `candletool`, `mdgui`, and example binaries.
 
 ### C++ examples
 
-Example programs demonstrating MD and PDS usage — impedance control, diagnostics, PDS power stage/braking resistor handling, and more — are in [examples/cpp](examples/cpp). Each file builds into its own executable as part of the normal build above; run one directly from the build output, e.g.:
+Example programs demonstrating MD and PDS usage are in [examples/cpp](examples/cpp):
+
+| Example | Description |
+|---|---|
+| `app_template` | Starting point for your own application: discovers all MDs and PDSes and periodically prints MD position/velocity and PDS bus voltage. |
+| `md_impedance` | Finds the first MD on the bus and moves it 5 rad from its current position in impedance mode. |
+| `md_register_access` | Reads and writes MD registers, including several registers in one request. |
+| `md_status` | Reads all MD status registers and prints the decoded flags, like `candletool md info`. |
+| `mdco_speed_loop` | Runs an MD over CANopen in Cyclic Sync Velocity mode for 10 s, printing its position. |
+| `pds_ping_and_status` | Discovers a PDS and reads control board status, bus voltage, shutdown time, battery levels and connected modules. |
+| `pds_power_stage` | Configures and enables a PDS power stage (OCD, temperature limit) with a bound brake resistor and reads its status. |
+| `pds_braking_resistor` | Configures a PDS brake resistor's temperature limit and reads its status and temperature. |
+| `pds_isolated_converter` | Configures and enables a PDS isolated converter (OCD, temperature limit) and reads its output voltage and current. |
+
+The PDS examples (except `pds_ping_and_status`) expect a PDS with CAN ID 100 and modules in the sockets defined at the top of each file. Each file builds into its own executable as part of the normal build above; run one directly from the build output, e.g.:
 
 ```bash
-./build/examples/md_example_impedance
+./build/examples/md_impedance
 ```
 
 ### Building the Python module from source
@@ -200,10 +280,10 @@ Dependencies are listed inside `pyproject.toml`. To build a wheel for the curren
 To build wheels for multiple libc/Python version combinations at once, use:
 
 ```bash
-./launch/pythonBuildWheel.sh
+pipx run cibuildwheel --platform linux
 ```
 
-Then install the wheel matching your platform, e.g. `python -m pip install ./dist/candlesdk-1.5.0-cp310-cp310-linux_x86_64.whl` for CPython 3.10, glibc, x86-64.
+Then install the wheel matching your platform, e.g. `python -m pip install ./dist/candlesdk-1.5.2-cp312-cp312-linux_x86_64.whl` for CPython 3.12, glibc, x86-64.
 
 ---
 
@@ -236,4 +316,4 @@ For more information check out our documentation page [here](https://mabrobotics
 
 ## License
 
-CANdle-SDK is released under the [MIT License](LICENSE.txt).
+CANdle-SDK is released under the [MIT License](LICENSE.txt). Bundled third-party components are listed with their licenses in [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt).

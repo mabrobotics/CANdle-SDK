@@ -1,5 +1,6 @@
 #include "md_cli.hpp"
 
+#include "MD_strings.hpp"
 #include "eds_selection.hpp"
 #include <cstdint>
 #include <cstdio>
@@ -13,14 +14,13 @@
 #include <variant>
 #include "MDCO.hpp"
 #include "MDStatus.hpp"
-#include "canLoader.hpp"
 #include "candle.hpp"
 #include "logger.hpp"
 #include "mab_types.hpp"
 #include "manufacturer_data.hpp"
 #include "md_types.hpp"
 #include "mabFileParser.hpp"
-#include "md_cfg_map.hpp"
+#include "cfg_map.hpp"
 #include "utilities.hpp"
 #include "MDStatus.hpp"
 #include "mini/ini.h"
@@ -30,39 +30,190 @@
 #include "edsParser.hpp"
 #include "flasher.hpp"
 #include "md_update.hpp"
-
-#ifndef WIN32
-
-#define REDSTART    "\033[1;31m"
-#define GREENSTART  "\033[1;32m"
-#define YELLOWSTART "\033[1;33m"
-#define BLUESTART   "\x1b[38;5;33m"
-#define RESETTEXT   "\033[0m"
-
-#else
-
-#define REDSTART    ""
-#define GREENSTART  ""
-#define YELLOWSTART ""
-#define BLUESTART   ""
-#define RESETTEXT   ""
-
-#endif
-
-#define RED__(x) REDSTART x RESETTEXT
-#define RED_(x)  REDSTART + x + RESETTEXT
-
-#define GREEN__(x) GREENSTART x RESETTEXT
-#define GREEN_(x)  GREENSTART + x + RESETTEXT
-
-#define YELLOW__(x) YELLOWSTART x RESETTEXT
-#define YELLOW_(x)  YELLOWSTART + x + RESETTEXT
-
-#define BLUE__(x) BLUESTART x RESETTEXT
-#define BLUE_(x)  BLUESTART + x + RESETTEXT
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <future>
 
 namespace mab
 {
+    /// @brief Run request LATENCY_SAMPLES times and log round trip time statistics
+    /// (host -> USB -> CANdle -> CAN -> MD and back)
+    template <typename F>
+    static void measureLatency(Logger& log, const char* name, F request)
+    {
+        constexpr u32 LATENCY_SAMPLES = 1000;
+        u32           samples[LATENCY_SAMPLES];  // us, successful transfers only
+        u32           n = 0;
+        for (u32 i = 0; i < LATENCY_SAMPLES; i++)
+        {
+            auto start = std::chrono::steady_clock::now();
+            bool ok    = request();
+            auto end   = std::chrono::steady_clock::now();
+            // Failed transfers end on timeout, so they are excluded and only counted
+            if (ok)
+                samples[n++] =
+                    std::chrono::duration_cast<std::chrono::microseconds>(end - start).count();
+        }
+        if (n == 0)
+        {
+            log.error("%s: all %u transfers failed!", name, LATENCY_SAMPLES);
+            return;
+        }
+        if (n < LATENCY_SAMPLES)
+            log.warn("%s: %u of %u transfers failed, excluded from the results",
+                     name,
+                     LATENCY_SAMPLES - n,
+                     LATENCY_SAMPLES);
+
+        std::sort(samples, samples + n);
+        double sum = 0;
+        for (u32 i = 0; i < n; i++)
+            sum += samples[i];
+        double avg = sum / n;
+        double var = 0;
+        for (u32 i = 0; i < n; i++)
+            var += (samples[i] - avg) * (samples[i] - avg);
+        double stdDev = std::sqrt(var / n);
+        u32    median = samples[n / 2];
+        u32    p99    = samples[(n * 99 + 99) / 100 - 1];  // nearest-rank 99th percentile
+
+        log.info("%s:", name);
+        log.info("  avg %.0f us | median %u us | p99 %u us | min %u us | max %u us",
+                 avg,
+                 median,
+                 p99,
+                 samples[0],
+                 samples[n - 1]);
+        log.info("  jitter (std dev) %.1f us | rate @avg %.3f kHz | rate @p99 %.3f kHz",
+                 stdDev,
+                 avg > 0 ? 1'000.0 / avg : 0.0,
+                 p99 > 0 ? 1'000.0 / p99 : 0.0);
+    }
+
+    /// @brief Measure round trip time of 1 and 4 register reads, and 1 and 4 register
+    /// write + read cycles, the last one also with async API. Each sample sends the request to
+    /// every drive, so with multiple drives the result is a full bus cycle. Blocking API waits for
+    /// each drive's response before sending the next request, async API sends requests to all
+    /// drives first and then collects the responses. Writes use current register values, so the
+    /// drive state is not changed.
+    static void testLatency(std::vector<MD>& mds, Logger& log)
+    {
+        using Error_t = MD::Error_t;
+        std::vector<MDRegisters_S> regs(mds.size());  // separate buffer for each drive
+
+        // Run request for every drive, fail the sample if any drive fails
+        auto forAll = [&](auto request)
+        {
+            return [&, request]()
+            {
+                for (size_t i = 0; i < mds.size(); i++)
+                    if (!request(mds[i], regs[i]))
+                        return false;
+                return true;
+            };
+        };
+
+        // CANdle packs up to FRAME_BUFFER_SIZE frames into one USB transfer, more pending requests
+        // only wait for the next transfer and may time out, so collect responses at that limit
+        constexpr size_t MAX_IN_FLIGHT = CANdleFrameAdapter::FRAME_BUFFER_SIZE;
+        using Pending                  = std::vector<std::future<Error_t>>;
+        auto forAllAsync               = [&](auto submit)
+        {
+            return [&, submit]()
+            {
+                Pending pending;
+                pending.reserve(MAX_IN_FLIGHT);
+                bool ok    = true;
+                auto drain = [&]()
+                {
+                    for (auto& f : pending)
+                        ok = f.get() == Error_t::OK && ok;
+                    pending.clear();
+                };
+                for (size_t i = 0; i < mds.size(); i++)
+                {
+                    if (pending.size() + 2 > MAX_IN_FLIGHT)  // up to 2 requests per drive
+                        drain();
+                    submit(mds[i], regs[i], pending);
+                }
+                drain();
+                return ok;
+            };
+        };
+
+        // 1. Single register read
+        measureLatency(log,
+                       "1 register read",
+                       forAll([](MD& md, MDRegisters_S& r)
+                              { return md.readRegisters(r.mainEncoderPosition) == Error_t::OK; }));
+
+        // 2. Typical feedback read in one request
+        measureLatency(log,
+                       "4 register read",
+                       forAll(
+                           [](MD& md, MDRegisters_S& r)
+                           {
+                               return md.readRegisters(r.quickStatus,
+                                                       r.mainEncoderPosition,
+                                                       r.mainEncoderVelocity,
+                                                       r.motorTorque) == Error_t::OK;
+                           }));
+
+        // Write tests write back current values, so the drive state does not change
+        for (size_t i = 0; i < mds.size(); i++)
+        {
+            if (mds[i].readRegisters(regs[i].targetPosition,
+                                     regs[i].targetVelocity,
+                                     regs[i].targetTorque,
+                                     regs[i].motorImpPidKp) != Error_t::OK)
+            {
+                log.error("Could not read target registers of MD %u, skipping write tests!",
+                          mds[i].m_canId);
+                return;
+            }
+        }
+
+        // 3. Minimal control loop cycle: write 1 register, then read 1 (two requests)
+        measureLatency(log,
+                       "1 register write + 1 register read",
+                       forAll(
+                           [](MD& md, MDRegisters_S& r)
+                           {
+                               return md.writeRegisters(r.targetVelocity) == Error_t::OK &&
+                                      md.readRegisters(r.mainEncoderPosition) == Error_t::OK;
+                           }));
+
+        // 4. Typical control loop cycle: write 4 registers, then read 4 (two requests)
+        measureLatency(log,
+                       "4 register write + 4 register read",
+                       forAll(
+                           [](MD& md, MDRegisters_S& r)
+                           {
+                               return md.writeRegisters(r.targetPosition,
+                                                        r.targetVelocity,
+                                                        r.targetTorque,
+                                                        r.motorImpPidKp) == Error_t::OK &&
+                                      md.readRegisters(r.quickStatus,
+                                                       r.mainEncoderPosition,
+                                                       r.mainEncoderVelocity,
+                                                       r.motorTorque) == Error_t::OK;
+                           }));
+        measureLatency(
+            log,
+            "async 4 register write + 4 register read",
+            forAllAsync(
+                [](MD& md, MDRegisters_S& r, Pending& p)
+                {
+                    p.push_back(md.writeRegistersAsync(
+                        r.targetPosition, r.targetVelocity, r.targetTorque, r.motorImpPidKp));
+                    p.push_back(md.readRegistersAsync(r.quickStatus,
+                                                      r.mainEncoderPosition,
+                                                      r.mainEncoderVelocity,
+                                                      r.motorTorque));
+                }));
+    }
+
     MDCli::MDCli(CLI::App* rootCli, CANdleToolCtx_S ctx)
     {
         if (ctx.candleBranchVec.empty())
@@ -259,10 +410,81 @@ namespace mab
                 if (*calibrationOptions.calibrationOfEncoder == "main")
                     doOnAuxEncoder = false;
 
+                // Resistance and inductance are measured by the main encoder calibration, the
+                // aux one uses them, so they are cleared only when the main one runs
+                if (*calibrationOptions.autodetect)
+                {
+                    if (!doOnMainEncoder)
+                    {
+                        m_logger.error("--autodetect needs the main encoder calibration");
+                        return;
+                    }
+                    // Note: before fw 3.0.1 the drive measures them during every calibration
+                    if (isVersionAtLeast(getMdFirmwareVersion(*md), 3, 0, 1))
+                    {
+                        registers.motorResistance = 0.f;
+                        registers.motorInductance = 0.f;
+                        if (md->writeRegisters(registers.motorResistance) != MD::Error_t::OK ||
+                            md->writeRegisters(registers.motorInductance) != MD::Error_t::OK)
+                        {
+                            m_logger.error("Could not clear motor resistance and inductance!");
+                            return;
+                        }
+                        m_logger.info("Motor resistance and inductance cleared");
+                    }
+                }
+
                 // Perform main encoder calibration
                 f32 calibrationTime = 40;  // seconds
                 if (isVersionAtLeast(getMdFirmwareVersion(*md), 3, 0, 0))
-                    calibrationTime = 25;
+                    calibrationTime = 16;
+
+                // Wait up to calibrationTime, finish early once the "routine in progress" flag
+                // has been seen and then cleared (older firmware never sets it -> full wait).
+                // On success the drive then saves and resets: wait until it answers again,
+                // no failed read within RESET_GRACE after the routine means no reset.
+                // If the routine is still running at calibrationTime, keep waiting up to MAX_WAIT.
+                auto waitForCalibration = [&](f32 calibrationTime)
+                {
+                    constexpr u32 ROUTINE_BIT =
+                        1u << (u32)MDStatus::MiscStatusBits::WarnRoutineInProgress;
+                    constexpr f32 RESET_GRACE = 1.0f;    // s
+                    constexpr f32 MAX_WAIT    = 120.0f;  // s, guards against a stuck flag
+                    bool          seenRunning = false;
+                    bool          running     = false;
+                    bool          seenReset   = false;
+                    f32           doneAt      = -1.f;
+                    f32           dt          = 0.25;
+                    // drive resets after calibration, failed reads are expected -> mute them
+                    md->setLogLevel(Logger::LogLevel_E::SILENT);
+                    for (f32 t = 0.; t < MAX_WAIT; t += dt)
+                    {
+                        bool busy = running || doneAt >= 0.f;
+                        if (t >= calibrationTime && !busy)
+                            break;
+                        m_logger.progress(fminf(t / (f32)calibrationTime, 0.99f));
+                        usleep(dt * 1'000'000);
+                        bool ok = md->readRegister(registers.miscStatus) == MD::Error_t::OK;
+                        if (doneAt >= 0.f)
+                        {
+                            if (!ok)
+                                seenReset = true;
+                            else if (seenReset || t - doneAt >= RESET_GRACE)
+                                break;
+                            continue;
+                        }
+                        if (!ok)
+                            continue;
+                        running = registers.miscStatus.value & ROUTINE_BIT;
+                        if (running)
+                            seenRunning = true;
+                        else if (seenRunning)
+                            doneAt = t;
+                    }
+                    md->setLogLevel(std::nullopt);
+                    m_logger.progress(1.0f);  // Ensure progress is at 100%
+                };
+
                 if (doOnMainEncoder)
                 {
                     m_logger.info("Starting main encoder calibration...");
@@ -270,13 +492,7 @@ namespace mab
                     if (md->writeRegister(registers.runCalibrateCmd) != MD::Error_t::OK)
                         m_logger.error("Main encoder calibration failed!");
 
-                    f32 dt = 0.25;
-                    for (f32 t = 0.; t < calibrationTime; t += dt)
-                    {
-                        m_logger.progress(t / (f32)calibrationTime);
-                        usleep(dt * 1'000'000);
-                    }
-                    m_logger.progress(1.0f);  // Ensure progress is at 100%
+                    waitForCalibration(calibrationTime);
 
                     // Check if main encoder calibration was successful
                     auto mainEncoderStatus = md->getMainEncoderStatus();
@@ -306,18 +522,20 @@ namespace mab
                         m_logger.error("Could not read gear ratio from MD!");
                         return;
                     }
+                    if (md->readRegister(registers.motorPolePairs) != MD::Error_t::OK)
+                    {
+                        m_logger.error("Could not read pole pairs from MD!");
+                        return;
+                    }
                     // Calibrate
                     registers.runCalibrateAuxEncoderCmd = 1;
                     if (md->writeRegister(registers.runCalibrateAuxEncoderCmd) != MD::Error_t::OK)
                         return;
 
-                    f32 dt = 0.25;
-                    for (f32 t = 0.; t < calibrationTime; t += dt)
-                    {
-                        m_logger.progress(t / (f32)calibrationTime);
-                        usleep(dt * 1'000'000);
-                    }
-                    m_logger.progress(1.0f);  // Ensure progress is at 100%
+                    constexpr f32 heuristicAuxTimeScale = 0.068f;
+                    f32 auxCalibrationTime = (1.f / registers.motorGearRatio.value) *
+                                             registers.motorPolePairs.value * heuristicAuxTimeScale;
+                    waitForCalibration(fmaxf(12.f, auxCalibrationTime));
 
                     // Check if aux encoder calibration was successful
                     auto auxEncoderStatus = md->getOutputEncoderStatus();
@@ -425,25 +643,17 @@ namespace mab
                     return;
                 }
 
-                MDConfigMap cfgMap;
-                for (auto& [regAddress, cfgElement] : cfgMap.m_map)
+                CfgValues_S cfg;
+                for (size_t i = 0; i < CFG_MAP_SIZE; i++)
                 {
-                    cfgElement.m_value = registerRead(*md, regAddress).value_or("NOT FOUND");
+                    if (CFG_MAP[i].mdReg == 0)
+                        continue;
+                    std::optional<std::string> value = registerRead(*md, CFG_MAP[i].mdReg);
+                    if (value.has_value())
+                        cfg.value[i] = cfgFromRaw(CFG_MAP[i], value.value());
                 }
-                // Write the configuration to the file
-                mINI::INIFile      configFile(configFilePath.string());
-                mINI::INIStructure ini;
-                for (const auto& [regAddress, cfgElement] : cfgMap.m_map)
-                {
-                    ini[cfgElement.m_tomlSection.data()][cfgElement.m_tomlKey.data()] =
-                        cfgElement.getReadable();
-                }
-                if (!configFile.generate(ini, true))
-                {
-                    m_logger.error("Could not write configuration to file: %s",
-                                   configFilePath.c_str());
+                if (!cfgSave(configFilePath, cfg))
                     return;
-                }
                 m_logger.success("Configuration downloaded successfully to %s",
                                  configFilePath.c_str());
             });
@@ -478,41 +688,74 @@ namespace mab
                     !configFilePath.string().starts_with("../"))
                     configFilePath = getMotorsConfigPath() / configFilePath;
 
-                mINI::INIFile      configFile(configFilePath.string());
-                mINI::INIStructure ini;
-                if (!configFile.read(ini))
-                {
-                    m_logger.error("Could not read configuration file: %s", configFilePath.c_str());
+                CfgValues_S cfg;
+                if (!cfgLoad(configFilePath, cfg))
                     return;
-                }
 
-                MDConfigMap cfgMap;
-
-                for (auto& [address, toml] : cfgMap.m_map)
+                for (size_t i = 0; i < CFG_MAP_SIZE; i++)
                 {
-                    auto it = ini[toml.m_tomlSection.data()][toml.m_tomlKey.data()];
-                    if (it.empty())
+                    const CfgMap_S& entry = CFG_MAP[i];
+                    if (entry.mdReg == 0 || !cfgIsSet(entry, cfg.value[i]))
+                        continue;
+                    // Note: before fw 3.0.1, motor resistance and inductance are Read only
+                    if ((entry.mdReg == (u16)MDRegisterAddress_E::motorResistance ||
+                         entry.mdReg == (u16)MDRegisterAddress_E::motorInductance) &&
+                        !isVersionAtLeast(fwVersion, 3, 0, 1))
                     {
-                        m_logger.warn("Key %s.%s not found in configuration file. Skipping.",
-                                      toml.m_tomlSection.data(),
-                                      toml.m_tomlKey.data());
+                        m_logger.warn("%s.%s is read only before firmware 3.0.1, skipping",
+                                      entry.section,
+                                      entry.key);
                         continue;
                     }
-                    if (!toml.setFromReadable(it))
+                    if (entry.mdReg == (u16)MDRegisterAddress_E::shuntResistance)
                     {
-                        m_logger.error("Could not set value for %s.%s",
-                                       toml.m_tomlSection.data(),
-                                       toml.m_tomlKey.data());
+                        // Note: after fw 3.0, shuntResistance is Read only
+                        if (isVersionAtLeast(fwVersion, 3, 0, 0))
+                            continue;
+                        // Legacy firmware reports MD20 as HD10 (5), every other board has 1 mOhm
+                        MDRegisters_S regs;
+                        if (md->readRegister(regs.legacyHardwareVersion) != MD::Error_t::OK)
+                            m_logger.warn(
+                                "Could not read hardware version, shunt resistance "
+                                "is not checked");
+                        else
+                        {
+                            const bool   isMd20   = regs.legacyHardwareVersion.value == 5;
+                            const double expected = isMd20 ? 0.004 : 0.001;
+                            const double shunt    = std::strtod(cfg.value[i].c_str(), nullptr);
+                            if (std::abs(shunt - expected) > 1e-6)
+                            {
+                                m_logger.warn(
+                                    "hardware.shunt resistance = %s, but %s hardware has %.3f "
+                                    "ohm. Write it anyway?",
+                                    cfg.value[i].c_str(),
+                                    MDLegacyHwVersion_S::toReadable(
+                                        regs.legacyHardwareVersion.value)
+                                        .value_or("Unknown")
+                                        .c_str(),
+                                    expected);
+                                if (!userConfirm())
+                                {
+                                    m_logger.error("Upload aborted by user!");
+                                    return;
+                                }
+                            }
+                        }
+                    }
+                    std::optional<std::string> raw = cfgToRaw(entry, cfg.value[i]);
+                    if (!raw.has_value())
+                    {
+                        m_logger.error("Could not set value for %s.%s", entry.section, entry.key);
                         return;
                     }
-                    // Write the value to the MD
-
-                    // Note: after fw 3.0, shuntResistance is Read only
-                    if (address == (u16)MDRegisterAddress_E::shuntResistance &&
-                        isVersionAtLeast(fwVersion, 3, 0, 0))
-                        md->readRegister(md->m_mdRegisters.firmwareVersion);
-                    else
-                        registerWrite(*md, address, toml.m_value);
+                    if (registerWrite(*md, entry.mdReg, raw.value(), true))
+                    {
+                        const std::string source =
+                            std::string(entry.section) + "." + entry.key + " = " + cfg.value[i];
+                        char target[8];
+                        std::snprintf(target, sizeof(target), "0x%03X", entry.mdReg);
+                        cfgPrintWrite(m_logger, source, cfg.isDefault[i], target, raw.value());
+                    }
                 }
 
                 if (md->save() != MD::Error_t::OK)
@@ -561,8 +804,6 @@ namespace mab
         verifyCfg->callback(
             [this, verifyConfigOptions, ctx]()
             {
-                static constexpr std::string_view REQUIRED_SUFFIX = "_required";
-
                 const std::filesystem::path schemaPathSuf = "config/md_config_schema.ini";
                 const std::filesystem::path schemaPath    = *ctx.packageEtcPath / schemaPathSuf;
                 m_logger.debug("Looking at schema: %s", schemaPath.c_str());
@@ -585,59 +826,33 @@ namespace mab
                     m_logger.error("Error while loading schema file: %s", schemaPath.c_str());
                     exit(1);
                 }
-                MDConfigMap        mdCfgMap(schemaStruct);
-                mINI::INIFile      configFile(*verifyConfigOptions.configFile);
-                mINI::INIStructure cfgini;
-                if (!configFile.read(cfgini))
-                {
-                    m_logger.error("Error while loading schema file: %s", schemaPath.c_str());
+                CfgValues_S cfg;
+                if (!cfgLoad(*verifyConfigOptions.configFile, cfg) || !cfgVerify(cfg, schemaStruct))
                     exit(1);
-                }
-
-                for (auto& [address, toml] : mdCfgMap.m_map)
-                {
-                    std::string val = cfgini[toml.m_tomlSection.data()][toml.m_tomlKey.data()];
-                    if (val.empty())
-                    {
-                        m_logger.warn("Key %s.%s not found in configuration file. Skipping.",
-                                      toml.m_tomlSection.data(),
-                                      toml.m_tomlKey.data());
-                        std::string reqKey(toml.m_tomlKey);
-                        reqKey.append(REQUIRED_SUFFIX);
-                        if (schemaStruct[std::string(toml.m_tomlSection)][reqKey] == "true")
-                        {
-                            m_logger.error("This key is required for proper MD operation!");
-                            exit(1);
-                        }
-
-                        continue;
-                    }
-                    if (!toml.setFromReadable(val))
-                    {
-                        m_logger.error(
-                            "Can not set %s.%s", toml.m_tomlSection.data(), toml.m_tomlKey.data());
-                        continue;
-                    }
-                    if (!toml.verify())
-                    {
-                        m_logger.error("Found invalid parameter %s.%s",
-                                       toml.m_tomlSection.data(),
-                                       toml.m_tomlKey.data());
-                        exit(1);
-                    }
-                }
                 m_logger.success("The config file is valid!");
             });
 
         // candletool md discover
-        auto* discover = mdCLi
-                             ->add_subcommand("discover",
-                                              "Discover MD drives on the"
-                                              " network.")
-                             ->excludes(mdCanIdOption);
+        auto* discover      = mdCLi
+                                  ->add_subcommand("discover",
+                                                   "Discover MD drives on the"
+                                                   " network.")
+                                  ->excludes(mdCanIdOption);
+        auto  discoverMinId = std::make_shared<canId_t>(10);
+        auto  discoverMaxId = std::make_shared<canId_t>(1000);
+        discover->add_option("--min-id", *discoverMinId, "Lowest CAN ID to scan.")
+            ->capture_default_str()
+            ->check(CLI::Range(10, 0x7FF));
+        discover->add_option("--max-id", *discoverMaxId, "Highest CAN ID to scan (inclusive).")
+            ->capture_default_str()
+            ->check(CLI::Range(10, 0x7FF));
+        auto discoverExpected = std::make_shared<u32>(0);
+        discover->add_option("-e,--expected",
+                             *discoverExpected,
+                             "Stop scanning after N drives have been found (0 = scan all).");
 
         discover->callback(
-            [this, candleBuilder]()
+            [this, candleBuilder, discoverMinId, discoverMaxId, discoverExpected]()
             {
                 auto candleOpt = candleBuilder->build();
                 if (!candleOpt.has_value())
@@ -646,13 +861,95 @@ namespace mab
                     return;
                 }
                 Candle* candle = candleOpt.value();
-                auto    ids    = MD::discoverMDs(candle);
+                if (*discoverMinId > *discoverMaxId)
+                {
+                    m_logger.error("--min-id must not be greater than --max-id!");
+                    detachCandle(candle);
+                    return;
+                }
+
+                // Scan in batches aligned to multiples of BATCH so the user sees progress
+                constexpr u32 BATCH = 250;
+                std::string   datarate =
+                    datarateToStr(*(candleBuilder->datarate)).value_or("UNKNOWN");
+                std::vector<canId_t> ids;
+                for (u32 start = *discoverMinId; start <= *discoverMaxId;)
+                {
+                    u32 end = (start / BATCH + 1) * BATCH - 1;  // inclusive
+                    if (end + 1 >= *discoverMaxId)
+                        end = *discoverMaxId;
+                    m_logger.info(
+                        "Scanning ID range %u - %u at %s datarate", start, end, datarate.c_str());
+                    u32  remaining = *discoverExpected > 0 ? *discoverExpected - ids.size() : 0;
+                    auto found     = MD::discoverMDs(candle, start, end, remaining);
+                    if (found.empty())
+                        m_logger.info(" - None found");
+                    ids.insert(ids.end(), found.begin(), found.end());
+                    if (*discoverExpected > 0 && ids.size() >= *discoverExpected)
+                    {
+                        m_logger.info("Found %zu drive(s), stopping scan", ids.size());
+                        break;
+                    }
+                    start = end + 1;
+                }
 
                 if (ids.empty())
                     m_logger.error("No MD found on the bus for data %s",
                                    datarateToStr(*(candleBuilder->datarate))
                                        .value_or("NOT A DATARATE")
                                        .c_str());
+                detachCandle(candle);
+            });
+
+        // candletool md latency
+        auto* latency =
+            mdCLi
+                ->add_subcommand("latency",
+                                 "Measure communication round trip time of all drives on the bus "
+                                 "tested together.")
+                ->excludes(mdCanIdOption);
+        auto latencyExpected = std::make_shared<u32>(0);
+        latency->add_option("-e,--expected",
+                            *latencyExpected,
+                            "Stop scanning after N drives have been found (0 = scan all).");
+        latency->callback(
+            [this, candleBuilder, latencyExpected]()
+            {
+                auto candleOpt = candleBuilder->build();
+                if (!candleOpt.has_value())
+                {
+                    m_logger.error("Could not initialize Candle!");
+                    return;
+                }
+                Candle* candle = candleOpt.value();
+
+                m_logger.info("Scanning the bus for drives...");
+                std::vector<canId_t> ids = MD::discoverMDs(candle, 10, 0x7FF, *latencyExpected);
+                if (*latencyExpected > 0 && ids.size() < *latencyExpected)
+                    m_logger.warn("Expected %u drive(s), found %zu", *latencyExpected, ids.size());
+
+                std::vector<MD> mds;
+                mds.reserve(ids.size());
+                for (canId_t id : ids)
+                {
+                    mds.emplace_back(id, candle);
+                    if (mds.back().init() != MD::Error_t::OK)
+                    {
+                        m_logger.error("Could not initialize MD %u!", id);
+                        mds.pop_back();
+                    }
+                }
+                if (mds.empty())
+                {
+                    m_logger.error("No MD to test!");
+                    detachCandle(candle);
+                    return;
+                }
+
+                m_logger.info(
+                    "Measuring round trip time for %zu drive(s), 1000 samples per test...",
+                    mds.size());
+                testLatency(mds, m_logger);
                 detachCandle(candle);
             });
 
@@ -778,8 +1075,12 @@ namespace mab
                          << " rpm/V)" << std::endl;
                 m_logger << std::fixed << "- R: " << std::setprecision(3)
                          << readableRegisters.motorResistance.value
-                         << " Ohm. L: " << std::setprecision(6)
-                         << readableRegisters.motorInductance.value << " H" << std::endl;
+                         << " Ohm (p-p: " << 2.f * readableRegisters.motorResistance.value
+                         << " Ohm)" << std::endl;
+                m_logger << std::fixed << "- L: " << std::setprecision(6)
+                         << readableRegisters.motorInductance.value
+                         << " H (p-p: " << 2.f * readableRegisters.motorInductance.value << " H)"
+                         << std::endl;
                 m_logger << "- torque bandwidth: " << readableRegisters.motorTorqueBandwidth.value
                          << " Hz" << std::endl;
                 m_logger << "- max current: " << std::setprecision(1)
@@ -840,6 +1141,17 @@ namespace mab
                         m_logger << " - velocity: " << std::setprecision(1)
                                  << readableRegisters.auxEncoderVelocity.value << " rad/s"
                                  << std::endl;
+                        if (readableRegisters.auxEncoderMode.value ==
+                            MDAuxEncoderModeValue_S::toNumeric("DUAL"))
+                        {
+                            m_logger << "[DUAL Encoder]" << std::endl;
+                            m_logger << " - abs position: " << std::setprecision(2)
+                                     << readableRegisters.dualEncoderAbsPosition.value << " rad"
+                                     << std::endl;
+                            m_logger << " - gear ratio (m/a): "
+                                     << readableRegisters.dualEncoderTeethMain.value << "/"
+                                     << readableRegisters.dualEncoderTeethAux.value << std::endl;
+                        }
                     }
                 }
 
@@ -879,69 +1191,17 @@ namespace mab
                              << readableRegisters.motorTemperature.value << " *C" << std::endl;
 
                 m_logger << std::endl;
-                auto statusToString =
-                    []<typename T>(
-                        const std::unordered_map<T, MDStatus::StatusItem_S> statusItemList)
-                    -> std::string
-                {
-                    std::string result;
-                    for (const auto& [key, item] : statusItemList)
-                    {
-                        if (item.isSet())
-                        {
-                            if (!result.empty())
-                                result += ", ";
-                            if (item.isError)
-                                result += RED_(item.name);
-                            else
-                                result += YELLOW_(item.name);
-                        }
-                    }
-                    if (result.empty())
-                        result = GREEN__("OK");
-                    else
-                        result = "Set flags: " + result;
-                    return result;
-                };
-
-                m_logger << "***** ERRORS *****" << std::endl;
-                m_logger << "- main encoder error: 	0x" << std::hex
-                         << readableRegisters.mainEncoderStatus.value << std::dec << " ("
-                         << statusToString(md->getMainEncoderStatus().first) << ")" << std::endl;
-
-                if (readableRegisters.auxEncoder.value != 0)
-                {
-                    m_logger << "- aux encoder status: 	0x" << std::hex
-                             << readableRegisters.auxEncoderStatus.value << std::dec << " ("
-                             << statusToString(md->getOutputEncoderStatus().first) << ")"
-                             << std::endl;
-                }
-
-                m_logger << "- calibration status: 	0x" << std::hex
-                         << readableRegisters.calibrationStatus.value << std::dec << " ("
-                         << statusToString(md->getCalibrationStatus().first) << ")" << std::endl;
-
-                m_logger << "- bridge status: 	0x" << std::hex
-                         << readableRegisters.bridgeStatus.value << std::dec << " ("
-                         << statusToString(md->getBridgeStatus().first) << ")" << std::endl;
-
-                m_logger << "- hardware status: 	0x" << std::hex
-                         << readableRegisters.hardwareStatus.value << std::dec << " ("
-                         << statusToString(md->getHardwareStatus().first) << ")" << std::endl;
-
-                m_logger << "- communication status:  0x" << std::hex
-                         << readableRegisters.communicationStatus.value << std::dec << " ("
-                         << statusToString(md->getCommunicationStatus().first) << ")" << std::endl;
-
-                m_logger << "- motion status: 	0x" << std::hex
-                         << readableRegisters.motionStatus.value << std::dec << " ("
-                         << statusToString(md->getMotionStatus().first) << ")" << std::endl;
-                m_logger << "- misc status: 	0x" << std::hex
-                         << readableRegisters.miscStatus.value << std::dec << " ("
-                         << statusToString(md->getMiscStatus().first) << ")" << std::endl;
-                m_logger << "- config status: 	0x" << std::hex
-                         << readableRegisters.configStatus.value << std::dec << " ("
-                         << statusToString(md->getConfigStatus().first) << ")" << std::endl;
+                printStatusSummary(m_logger,
+                                   {.mainEncoder   = readableRegisters.mainEncoderStatus.value,
+                                    .auxEncoder    = readableRegisters.auxEncoderStatus.value,
+                                    .calibration   = readableRegisters.calibrationStatus.value,
+                                    .bridge        = readableRegisters.bridgeStatus.value,
+                                    .hardware      = readableRegisters.hardwareStatus.value,
+                                    .communication = readableRegisters.communicationStatus.value,
+                                    .motion        = readableRegisters.motionStatus.value,
+                                    .misc          = readableRegisters.miscStatus.value,
+                                    .config        = readableRegisters.configStatus.value,
+                                    .hasAuxEncoder = readableRegisters.auxEncoder.value != 0});
             });
 
         // Register =======================================================================
@@ -953,9 +1213,14 @@ namespace mab
         auto regRead = reg->add_subcommand("read", "Read register value.");
 
         RegisterReadOption regReadOptions(regRead);
+        auto               regType = std::make_shared<std::string>();
+        regRead->add_option("-t,--type",
+                            *regType,
+                            "Type of a register not listed by candletool, read by its address: "
+                            "u8, i8, u16, i16, u32, i32, f32 or char[N] (eg. \"char[24]\")");
 
         regRead->callback(
-            [this, candleBuilder, mdCanId, regReadOptions]()
+            [this, candleBuilder, mdCanId, regReadOptions, regType]()
             {
                 std::string result      = "Failed to read";
                 auto        md          = getMd(mdCanId, candleBuilder);
@@ -968,12 +1233,27 @@ namespace mab
                 if (std::string("0x").compare(registerStr.substr(0, 2)) == 0)
                 {
                     address = std::stoll(registerStr, nullptr, 16);
-                    if (address != 0x0)
-                        result = registerRead(*md, address).value_or(result);
-                    else
+                    if (address == 0x0)
                     {
                         m_logger.error("Could not find provided register!");
                         return;
+                    }
+                    if (!regType->empty())
+                        result = registerReadRaw(*md, address, *regType).value_or(result);
+                    else
+                    {
+                        MDRegisters_S regs;
+                        bool          listed = false;
+                        regs.forEachRegister([&]<typename T>(MDRegisterEntry_S<T> reg)
+                                             { listed |= reg.m_regAddress == address; });
+                        if (!listed)
+                        {
+                            m_logger.error(
+                                "Register 0x%04X is not listed, provide its type with --type",
+                                address);
+                            return;
+                        }
+                        result = registerRead(*md, address).value_or(result);
                     }
                 }
                 else
@@ -1246,14 +1526,26 @@ namespace mab
                     md->writeRegister(md->m_mdRegisters.runTestAuxEncoderCmd);
                 }
 
-                f32 testTime = 6;
-                f32 dt       = 0.25;
-                for (f32 t = 0.f; t < testTime; t += dt)
+                // Wait testTime, then keep waiting while the "routine in progress" flag is set
+                constexpr u32 ROUTINE_BIT = 1u
+                                            << (u32)MDStatus::MiscStatusBits::WarnRoutineInProgress;
+                f32           testTime    = 12;
+                f32           maxWait     = 60;
+                f32           dt          = 0.25;
+                f32           t           = 0.f;
+                for (; t < maxWait; t += dt)
                 {
-                    m_logger.progress(t / testTime);
+                    m_logger.progress(t < testTime ? t / testTime : 1.f);
                     usleep(dt * 1'000'000);
+                    if (t < testTime)
+                        continue;
+                    if (md->readRegister(regs.miscStatus) != MD::Error_t::OK ||
+                        !(regs.miscStatus.value & ROUTINE_BIT))
+                        break;
                 }
                 m_logger.progress(1.);
+                if (t >= maxWait)
+                    m_logger.warn("Encoder test still in progress after %.0f s", maxWait);
                 md->disable();
                 if (testMain)
                     md->readRegisters(regs.calMainEncoderMaxE, regs.calMainEncoderStdDev);
@@ -1277,12 +1569,63 @@ namespace mab
         update->callback(
             [this, candleBuilder, mdCanId, updateOptions, ctx]()
             {
-                updateMd(updateOptions,
-                         UpdateReset_E::MD_PROTOCOL,
-                         mdCanId,
-                         candleBuilder,
-                         *ctx.packageEtcPath,
-                         m_logger);
+                const UpdateOptions&   o      = updateOptions;
+                const mdUpdate::Target target = {
+                    *mdCanId,
+                    *o.recovery ? mdUpdate::Drive_E::BOOTLOADER : mdUpdate::Drive_E::MD,
+                    candleBuilder,
+                    *ctx.packageEtcPath};
+
+                if (!o.readStorage->empty())
+                {
+                    mdUpdate::readStorage(target, *o.readStorage);
+                    return;
+                }
+
+                if (*o.forceErase)
+                {
+                    m_logger.info(
+                        "The force-erase will erase the whole configuration from the drive, "
+                        "including bootloader configuration. Drives' ID will be set default "
+                        "100 (0x64)! Proceed?");
+                    if (!userConfirm())
+                        return m_logger.error("Factory Reset aborted by user!");
+                    mdUpdate::eraseConfig(target);
+                    return;
+                }
+
+                std::filesystem::path file = *o.pathToMabFile;
+                if (!file.empty())
+                    m_logger.info("Overriding download of file. Using local provided path.");
+                else
+                {
+                    version_ut version = {.i = 0};
+                    const bool latest  = *o.fwVersion == "latest";
+                    if (!latest && !mdUpdate::parseVersion(*o.fwVersion, &version))
+                        return m_logger.error(
+                            "Please provide version of fw (X.Y.Z) or \"latest\" keyword in the "
+                            "argument! For example candletool md update latest");
+                    if (!latest && version.s.major < 3)
+                    {
+                        if (*o.otherVariant)
+                            return m_logger.error(
+                                "Switching between MD and MDCO firmware requires firmware >= "
+                                "3.0.0! Refer to "
+                                "https://mabrobotics.github.io/MD80-x-CANdle-Documentation "
+                                "Downloads section, for manual procedure of migration between MD "
+                                "Protocol and CANOpen.");
+                        mdUpdate::flashLegacy(target, *o.fwVersion);
+                        return;
+                    }
+                    auto downloaded =
+                        mdUpdate::download(*o.fwVersion,
+                                           *o.otherVariant ? MabFileParser::Variant_E::MDCO
+                                                           : MabFileParser::Variant_E::MD);
+                    if (!downloaded)
+                        return;
+                    file = *downloaded;
+                }
+                mdUpdate::flash(target, file);
             });
         // Version
         auto* version = mdCLi->add_subcommand("version", "Check version of the MD device.")
@@ -1365,7 +1708,7 @@ namespace mab
         }
     }
 
-    bool MDCli::registerWrite(MD& md, u16 regAdress, const std::string& value)
+    bool MDCli::registerWrite(MD& md, u16 regAdress, const std::string& value, bool quiet)
     {
         std::string trimmedValue = trim(value);
 
@@ -1373,12 +1716,13 @@ namespace mab
         std::variant<int64_t, float, std::string> regValue;
         bool                                      foundRegister      = false;
         bool                                      registerCompatible = false;
+        bool                                      written            = false;
 
         // Check if the value is a string or a number
-        if (trimmedValue.find_first_not_of("-0123456789.f") == std::string::npos)
+        if (trimmedValue.find_first_not_of("-+0123456789.eEf") == std::string::npos)
         {
-            /// Check if the value is a float or an integer
-            if (trimmedValue.find('.') != std::string::npos)
+            /// Check if the value is a float (also in scientific notation) or an integer
+            if (trimmedValue.find_first_of(".eE") != std::string::npos)
                 regValue = std::stof(value);
             else
                 regValue = std::stoll(value);
@@ -1400,6 +1744,13 @@ namespace mab
                         reg.value = std::get<int64_t>(regValue);
                     else if (std::holds_alternative<float>(regValue))
                         reg.value = std::get<float>(regValue);
+                    else
+                    {
+                        m_logger.error("Invalid value %s for register 0x%04X",
+                                       trimmedValue.c_str(),
+                                       reg.m_regAddress);
+                        return;
+                    }
 
                     auto result = md.writeRegisters(reg);
 
@@ -1408,7 +1759,9 @@ namespace mab
                         m_logger.error("Failed to write register 0x%04X", reg.m_regAddress);
                         return;
                     }
-                    m_logger.success("Writing register %s successful!", reg.m_name.data());
+                    written = true;
+                    if (!quiet)
+                        m_logger.success("Writing register %s successful!", reg.m_name.data());
                 }
                 else if constexpr (std::is_same<std::decay_t<T>, char*>::value)
                 {
@@ -1422,7 +1775,7 @@ namespace mab
                         return;
                     }
 
-                    if (strV.length() > sizeof(reg.value) + 1)
+                    if (strV.length() >= sizeof(reg.value))  // room for the terminating NUL
                     {
                         m_logger.error("Value too long for register 0x%04X", reg.m_regAddress);
                         return;
@@ -1437,7 +1790,9 @@ namespace mab
                         m_logger.error("Failed to write register 0x%04X", reg.m_regAddress);
                         return;
                     }
-                    m_logger.success("Writing register %s successful!", reg.m_name.data());
+                    written = true;
+                    if (!quiet)
+                        m_logger.success("Writing register %s successful!", reg.m_name.data());
                 }
             }
         };
@@ -1453,7 +1808,7 @@ namespace mab
                 "Register 0x%04X not compatible with value %s", regAdress, value.c_str());
             return false;
         }
-        return true;
+        return written;
     }
 
     std::optional<std::string> MDCli::registerRead(MD& md, u16 regAdress)
@@ -1474,7 +1829,14 @@ namespace mab
                         m_logger.error("Failed to read register 0x%04X", regAdress);
                         return false;
                     }
-                    std::string value   = std::to_string(reg.value);
+                    std::string value = std::to_string(reg.value);
+                    // to_string keeps 6 decimals, too few for small values like inductance
+                    if constexpr (std::is_floating_point_v<T>)
+                    {
+                        char buffer[32];
+                        std::snprintf(buffer, sizeof(buffer), "%.7g", (double)reg.value);
+                        value = buffer;
+                    }
                     registerStringValue = value;  // Store the value in the result
                     m_logger.success(
                         "Register %s value = %s", nameOfRegister.c_str(), value.c_str());
@@ -1498,5 +1860,71 @@ namespace mab
         };
         regs.forEachRegister(getValueByAdress);
         return registerStringValue;
+    }
+
+    std::optional<std::string> MDCli::registerReadRaw(MD&                md,
+                                                      u16                regAdress,
+                                                      const std::string& type)
+    {
+        // Largest value fitting a CAN FD frame next to the header and the address, one more
+        // char keeps the string terminated
+        union
+        {
+            u8   u8v;
+            i8   i8v;
+            u16  u16v;
+            i16  i16v;
+            u32  u32v;
+            i32  i32v;
+            f32  f32v;
+            char str[61];
+        } value = {};
+
+        size_t       size   = 0;
+        unsigned int length = 0;
+        if (type == "u8" || type == "i8")
+            size = 1;
+        else if (type == "u16" || type == "i16")
+            size = 2;
+        else if (type == "u32" || type == "i32" || type == "f32")
+            size = 4;
+        else if (sscanf(type.c_str(), "char[%u]", &length) == 1 && length > 0 &&
+                 length < sizeof(value.str))
+            size = length;
+        else
+        {
+            m_logger.error(
+                "Unknown register type %s! Use u8, i8, u16, i16, u32, i32, f32 or "
+                "char[N] with N up to %u",
+                type.c_str(),
+                (unsigned int)sizeof(value.str) - 1);
+            return std::nullopt;
+        }
+
+        if (md.readRegisterRaw(regAdress, (u8*)&value, size) != MD::Error_t::OK)
+        {
+            m_logger.error("Failed to read register 0x%04X", regAdress);
+            return std::nullopt;
+        }
+
+        if (type == "u8")
+            return std::to_string(value.u8v);
+        if (type == "i8")
+            return std::to_string(value.i8v);
+        if (type == "u16")
+            return std::to_string(value.u16v);
+        if (type == "i16")
+            return std::to_string(value.i16v);
+        if (type == "u32")
+            return std::to_string(value.u32v);
+        if (type == "i32")
+            return std::to_string(value.i32v);
+        if (type == "f32")
+        {
+            char buffer[32];
+            std::snprintf(buffer, sizeof(buffer), "%.7g", (double)value.f32v);
+            return std::string(buffer);
+        }
+        return std::string(value.str);
     }
 }  // namespace mab

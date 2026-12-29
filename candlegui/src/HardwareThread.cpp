@@ -470,6 +470,7 @@ void HardwareThread::testMD(mab::MD& md)
             md.setTargetVelocity(m_data->targetVelocity);
             break;
         case mab::MdMode_E::POSITION_PID:
+        case mab::MdMode_E::POSITION_PID_DIRECT:
             md.setTargetPosition(m_data->targetPosition);
             break;
         case mab::MdMode_E::IMPEDANCE:
@@ -756,6 +757,7 @@ void HardwareThread::startTask(Task_S& task)
                         md->setVelocityPIDparam(task.setKp, task.setKi, task.setKd, 1.0f);
                         break;
                     case mab::MdMode_E::POSITION_PID:
+                    case mab::MdMode_E::POSITION_PID_DIRECT:
                         md->setPositionPIDparam(task.setKp, task.setKi, task.setKd, 1.0f);
                         break;
                     default:
@@ -1038,8 +1040,9 @@ void HardwareThread::candleLoop(std::atomic<bool>& isRunning)
                 m_data->testStarted     = false;
                 m_data->testOngoing     = false;
                 m_data->candleAvailable = false;
-                mds.clear();
                 stopScript();
+                addedMdsInBlockScript.clear();
+                mds.clear();
                 mdStatusLocal.clear();
                 m_data->mdStatus.clear();
                 m_data->devicePlotsCount.store(0, std::memory_order_release);
@@ -1057,8 +1060,9 @@ void HardwareThread::candleLoop(std::atomic<bool>& isRunning)
                 m_data->testOngoing     = false;
                 m_data->candleAvailable = false;
                 m_data->updatedVersion  = false;
-                mds.clear();
                 stopScript();
+                addedMdsInBlockScript.clear();
+                mds.clear();
                 mdStatusLocal.clear();
                 m_data->mdStatus.clear();
                 m_data->devicePlotsCount.store(0, std::memory_order_release);
@@ -1093,8 +1097,9 @@ void HardwareThread::candleLoop(std::atomic<bool>& isRunning)
                 min                     = 0;
                 {
                     std::lock_guard<std::mutex> lock(m_data->mtx);
-                    mds.clear();
                     stopScript();
+                    addedMdsInBlockScript.clear();
+                    mds.clear();
                 }
                 mdListChanged = true;
             }
@@ -1240,6 +1245,15 @@ void HardwareThread::candleLoop(std::atomic<bool>& isRunning)
                                 md.setPositionWindow(m_data->positionWindow);
                                 md.save();
                                 break;
+                            case mab::MdMode_E::POSITION_PID_DIRECT:
+                                updatePosParameters();
+                                md.setPositionPIDparam(m_data->Kp_pos,
+                                                       m_data->Ki_pos,
+                                                       m_data->Kd_pos,
+                                                       m_data->integralMax_pos);
+                                md.setPositionWindow(m_data->positionWindow);
+                                md.save();
+                                break;
                             case mab::MdMode_E::IMPEDANCE:
                                 updateImpParameters();
                                 md.setImpedanceParams(m_data->Kp_imp, m_data->Kd_imp);
@@ -1338,6 +1352,16 @@ void HardwareThread::candleLoop(std::atomic<bool>& isRunning)
                                                        m_data->Ki_vel,
                                                        m_data->Kd_vel,
                                                        m_data->integralMax_vel);
+                                md.setPositionPIDparam(m_data->Kp_pos,
+                                                       m_data->Ki_pos,
+                                                       m_data->Kd_pos,
+                                                       m_data->integralMax_pos);
+                                md.setPositionWindow(m_data->positionWindow);
+                                break;
+                            case mab::MdMode_E::POSITION_PID_DIRECT:
+                                m_data->targetPosition = m_data->targetPositionSlider;
+                                m_data->targetVelocity = 0.0f;
+                                updatePosParameters();
                                 md.setPositionPIDparam(m_data->Kp_pos,
                                                        m_data->Ki_pos,
                                                        m_data->Kd_pos,

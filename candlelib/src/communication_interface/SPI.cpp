@@ -1,5 +1,5 @@
 
-#ifndef WIN32
+#ifdef __linux__
 #include <chrono>
 #include <thread>
 
@@ -173,4 +173,4 @@ namespace mab
 
 }  // namespace mab
 
-#endif  // WIN32
+#endif  // __linux__

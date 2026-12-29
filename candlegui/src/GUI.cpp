@@ -543,6 +543,13 @@ void GraphicInterface::drawLeftMenuBar()
                 drawSetPositionWindow();
                 drawSaveButton();
                 break;
+            case mab::MdMode_E::POSITION_PID_DIRECT:
+                drawParametersPosition();
+                ImGui::Separator();
+                drawSetTargetPosition();
+                drawSetPositionWindow();
+                drawSaveButton();
+                break;
             case mab::MdMode_E::IMPEDANCE:
                 drawParametersImpedance();
                 ImGui::Separator();
@@ -627,6 +634,7 @@ void GraphicInterface::drawRightMenuBar()
                 ImGui::Separator();
                 break;
             case mab::MdMode_E::POSITION_PID:
+            case mab::MdMode_E::POSITION_PID_DIRECT:
             case mab::MdMode_E::POSITION_PROFILE:
             case mab::MdMode_E::IMPEDANCE:
 
@@ -735,6 +743,7 @@ void GraphicInterface::drawMainMenu()
             drawTorquePlot(ImVec2(rightWidth, remainingHeight), plotFlags);
         }
         else if (currentModeLocal == mab::MdMode_E::POSITION_PID ||
+                 currentModeLocal == mab::MdMode_E::POSITION_PID_DIRECT ||
                  currentModeLocal == mab::MdMode_E::POSITION_PROFILE ||
                  currentModeLocal == mab::MdMode_E::IMPEDANCE)
         {
@@ -1244,6 +1253,13 @@ void GraphicInterface::drawSelectModeButton()
         {
             std::lock_guard<std::mutex> lock(m_data->mtx);
             m_data->currentMode  = mab::MdMode_E::POSITION_PID;
+            m_data->selectedMode = true;
+        }
+        if (ImGui::Selectable("Position PID Direct",
+                              m_data->currentMode == mab::MdMode_E::POSITION_PID_DIRECT))
+        {
+            std::lock_guard<std::mutex> lock(m_data->mtx);
+            m_data->currentMode  = mab::MdMode_E::POSITION_PID_DIRECT;
             m_data->selectedMode = true;
         }
         if (ImGui::Selectable("Impedance PD", m_data->currentMode == mab::MdMode_E::IMPEDANCE))
@@ -1950,6 +1966,7 @@ void GraphicInterface::updatePlotData()
                     timeInTarget(inVelWindow, timeInTargetWindow, dt_point);
                     break;
                 case mab::MdMode_E::POSITION_PID:
+                case mab::MdMode_E::POSITION_PID_DIRECT:
                     timeInTarget(inPosWindow, timeInTargetWindow, dt_point);
                     break;
                 case mab::MdMode_E::IMPEDANCE:
@@ -2602,6 +2619,8 @@ const char* GraphicInterface::getModeName(mab::MdMode_E mode)
             return "Velocity PID";
         case mab::MdMode_E::POSITION_PID:
             return "Position PID";
+        case mab::MdMode_E::POSITION_PID_DIRECT:
+            return "Position PID Direct";
         case mab::MdMode_E::IMPEDANCE:
             return "Impedance PD";
         case mab::MdMode_E::RAW_TORQUE:  // case unused

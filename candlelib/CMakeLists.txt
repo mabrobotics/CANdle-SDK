@@ -14,8 +14,6 @@ if(UNIX)
     find_package(libusb REQUIRED)
 endif()
 if(WIN32)
-    set(LIBUSB_WINDOWS_DYNAMIC
-      ${CMAKE_CURRENT_SOURCE_DIR}/third_party/libusb/lib/windows/libusb-1.0.dll)
     set(LIBUSB_WINDOWS_STATIC
       ${CMAKE_CURRENT_SOURCE_DIR}/third_party/libusb/lib/windows/libusb-1.0.a)
     set(LIBUSB_INCLUDE_DIR
@@ -37,14 +35,13 @@ message(
     "\nCANDLE_BUILD_SHARED: ${CANDLE_BUILD_SHARED}\nCANDLE_BUILD_STATIC: ${CANDLE_BUILD_STATIC}"
 )
 
-if(UNIX)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     set(UNIX_ONLY_SOURCES src/communication_interface/SPI.cpp)
 endif()
 
 target_sources(
   candle
   PRIVATE src/crc.cpp
-          src/can_bootloader/can_bootloader.cpp
           src/communication_device/candle.cpp
           src/communication_device/candle_frame_adapter.cpp
           src/communication_device/candle_bootloader.cpp
@@ -69,14 +66,15 @@ target_include_directories(
   PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include
          ${CMAKE_CURRENT_SOURCE_DIR}/src/MD
          ${CMAKE_CURRENT_SOURCE_DIR}/src/pds
-         ${CMAKE_CURRENT_SOURCE_DIR}/src/can_bootloader
          ${CMAKE_CURRENT_SOURCE_DIR}/src/communication_device
          ${CMAKE_CURRENT_SOURCE_DIR}/src/communication_interface
          ${CMAKE_CURRENT_SOURCE_DIR}/../commons/logger
-         ${CMAKE_CURRENT_SOURCE_DIR}/../candletool/include
-         ${CMAKE_CURRENT_SOURCE_DIR}/../candletool/3rd_party/mINI/src
          ${CMAKE_CURRENT_SOURCE_DIR}/src/objectDictionary
          ${LIBUSB_INCLUDE_DIR})
+
+# mINI is an implementation detail of the EDS parser, not part of candlelib's API
+target_include_directories(
+  candle PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../third_party/mINI/src)
 target_include_directories(candle SYSTEM PRIVATE ${LIBUSB_INCLUDE_DIR})
 if(UNIX)
     target_link_libraries(candle shared_data logger pthread ${LIBUSB_LIBRARY})
@@ -136,7 +134,7 @@ if(MAKE_TESTS)
                                                  src/communication_interface/)
     target_link_libraries(usb_v2_test PRIVATE logger shared_data candle)
 
-    if(UNIX)
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         add_unit_test_executable(spi_v2_test
                              src/communication_interface/SPI_test.cpp)
         target_sources(spi_v2_test PRIVATE src/communication_interface/SPI.cpp)

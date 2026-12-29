@@ -265,7 +265,8 @@ namespace mab
         std::pair<u8, Error_t> getTemperature();
 
         /// @brief Set logging verbosity for this MD instance
-        void setLogLevel(Logger::LogLevel_E level);
+        /// @param level log level, std::nullopt restores the default (global verbosity)
+        void setLogLevel(std::optional<Logger::LogLevel_E> level);
 
         /// @brief Read register from the memory of the MD
         /// @tparam T Register entry underlying type (should be deducible)
@@ -293,6 +294,13 @@ namespace mab
             reg           = std::get<0>(regTuple);
             return result;
         }
+
+        /// @brief Read register by its address, for registers not listed in MDRegisters_S
+        /// @param address Address of the register
+        /// @param data Buffer the register value is read into
+        /// @param size Size of the register value in bytes, has to match the register exactly
+        /// @return Error type on failure
+        Error_t readRegisterRaw(u16 address, u8* data, size_t size);
 
         /// @brief Write register to the memory of the MD
         /// @tparam T Register entry underlying type (should be deducible)
@@ -532,8 +540,10 @@ namespace mab
             std::vector<u8> frame;
             frame.push_back((u8)MdFrameId_E::WRITE_REGISTER);
             frame.push_back((u8)0x0);
-            auto payload = serializeMDRegisters(regs);
-            frame.insert(frame.end(), payload.begin(), payload.end());
+            std::vector<u8> payload = serializeMDRegisters(regs);
+            frame.reserve(frame.size() + payload.size());
+            for (auto byte : payload)
+                frame.push_back(byte);
             auto readRegResult = transferCanFrame(frame, frame.size());
 
             MdFrameId_E frameId = (MdFrameId_E)readRegResult.first.at(0);
@@ -579,8 +589,10 @@ namespace mab
             std::vector<u8> frame;
             frame.push_back((u8)MdFrameId_E::WRITE_REGISTER_LEGACY);
             frame.push_back((u8)0x0);
-            auto payload = serializeMDRegisters(regs);
-            frame.insert(frame.end(), payload.begin(), payload.end());
+            std::vector<u8> payload = serializeMDRegisters(regs);
+            frame.reserve(frame.size() + payload.size());
+            for (auto byte : payload)
+                frame.push_back(byte);
             auto writeRegResultFuture =
                 m_candle->transferCANFrameAsync(m_canId, frame, frame.size());
             return std::async(
@@ -625,13 +637,13 @@ namespace mab
             return true;
         }
 
-        /// @brief Debugging method to test communication efficiency
-        void testLatency();
-
         static std::vector<canId_t> discoverMDs(Candle* candle);
+        /// @brief Discover MDs with ids in range [minValueRange, maxValueRange] (inclusive)
+        /// @param expected stop scanning once this many drives are found (0 = scan whole range)
         static std::vector<canId_t> discoverMDs(Candle* candle,
                                                 canId_t minValueRange,
-                                                canId_t maxValueRange);
+                                                canId_t maxValueRange,
+                                                u32     expected = 0);
 
       private:
         Candle* const m_candle;

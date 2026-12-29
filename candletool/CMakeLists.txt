@@ -28,19 +28,18 @@ else()
   set(CANDLETOOL_PACKAGE_EXTENSION "deb")
 endif()
 
-add_subdirectory(3rd_party/CLI11)
-
 set(CANDLETOOL_SOURCES
   src/candle_cli.cpp
   src/candletool_cli.cpp
-  src/canLoader.cpp
+  src/bl2Loader.cpp
+  src/bl3Loader.cpp
   src/web_file_module/curl_handler.cpp
   src/web_file_module/flasher.cpp
   src/md_cli.cpp
   src/md_update.cpp
   src/mdco_cli.cpp
   src/mdco_cli.cpp
-  src/mdco_config_adapter.cpp
+  src/cfg_map.cpp
   src/eds_selection.cpp
   src/mab_crc.cpp
   src/mabFileParser.cpp
@@ -59,7 +58,7 @@ target_include_directories(
   candletool
   PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include
   ${CMAKE_CURRENT_SOURCE_DIR}/src/web_file_module
-  ${CMAKE_CURRENT_SOURCE_DIR}/3rd_party/mINI/src
+  ${CMAKE_CURRENT_SOURCE_DIR}/../third_party/mINI/src
   ${CMAKE_CURRENT_SOURCE_DIR}/3rd_party/sheredom_json
   ${CMAKE_CURRENT_SOURCE_DIR}/3rd_party/picosha2)
 
@@ -86,7 +85,8 @@ target_compile_definitions(
   CANDLETOOL_PACKAGE_SUFFIX="-${CANDLETOOL_PACKAGE_PLATFORM}.${CANDLETOOL_PACKAGE_EXTENSION}"
 )
 
-target_link_libraries(candletool CLI11)
+# Bundled CLI11 single header first, before any system-wide copy (e.g. Homebrew) that may be older
+target_include_directories(candletool BEFORE PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/3rd_party/CLI11)
 
 # add_unit_test_executable(pds_cli_test tests/pds_cli_test.cpp)
 # target_include_directories(pds_cli_test PRIVATE include)
@@ -102,12 +102,21 @@ add_custom_command(
 
 set(CANDLETOOL_CPACK_COMPONENTS candletool _configs)
 
-if(WIN32)
-  add_executable(candle-win-driver IMPORTED
-    ${CMAKE_CURRENT_SOURCE_DIR}/tools/candlesdk-win-driver.exe)
+install(
+  FILES ${CMAKE_CURRENT_SOURCE_DIR}/../LICENSE.txt
+        ${CMAKE_CURRENT_SOURCE_DIR}/../THIRD_PARTY_NOTICES.txt
+  DESTINATION share/doc/candletool
+  COMPONENT candletool)
 
-  install(PROGRAMS ${CMAKE_CURRENT_SOURCE_DIR}/tools/candlesdk-win-driver.exe
-    TYPE BIN)
+if(WIN32)
+  # Shared with mdgui; see tools/README.md
+  set(CANDLESDK_WIN_DRIVER ${CMAKE_CURRENT_SOURCE_DIR}/../tools/candlesdk-win-driver.exe)
+
+  add_executable(candle-win-driver IMPORTED)
+  set_property(TARGET candle-win-driver PROPERTY IMPORTED_LOCATION
+    "${CANDLESDK_WIN_DRIVER}")
+
+  install(PROGRAMS ${CANDLESDK_WIN_DRIVER} TYPE BIN)
   install(TARGETS candletool RUNTIME COMPONENT candletool)
 
   install(
@@ -140,10 +149,6 @@ if(WIN32)
     -static-libgcc
     -static
     logger)
-
-  add_compile_definitions(
-    DEFAULT_CANDLETOOL_CONFIG_DIR="${CMAKE_INSTALL_SYSCONFDIR}/candletool/config"
-  )
 elseif(UNIX)
   install(TARGETS candletool RUNTIME COMPONENT candletool)
 
@@ -178,12 +183,14 @@ elseif(UNIX)
     WORLD_WRITE
     COMPONENT _configs)
 
-  install(
-    FILES
-    ${CMAKE_CURRENT_SOURCE_DIR}/template_package/etc/udev/rules.d/99-candletool.rules
-    DESTINATION "/${CMAKE_INSTALL_SYSCONFDIR}/udev/rules.d/"
-    COMPONENT rules)
-  list(APPEND CANDLETOOL_CPACK_COMPONENTS rules)
+  if(NOT APPLE)
+    install(
+      FILES
+      ${CMAKE_CURRENT_SOURCE_DIR}/template_package/etc/udev/rules.d/99-candletool.rules
+      DESTINATION "/${CMAKE_INSTALL_SYSCONFDIR}/udev/rules.d/"
+      COMPONENT rules)
+    list(APPEND CANDLETOOL_CPACK_COMPONENTS rules)
+  endif()
 
   install(
     FILES
@@ -193,7 +200,6 @@ elseif(UNIX)
     PERMISSIONS OWNER_READ OWNER_WRITE GROUP_READ GROUP_WRITE WORLD_READ
     WORLD_WRITE
     EXCLUDE_FROM_ALL)
-  add_compile_definitions(DEFAULT_CANDLETOOL_CONFIG_DIR="/${CMAKE_INSTALL_SYSCONFDIR}/candletool")
   add_custom_target(install_rules
     COMMAND "${CMAKE_COMMAND}" --install "${CMAKE_BINARY_DIR}" --component rules)
 else()

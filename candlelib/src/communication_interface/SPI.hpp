@@ -1,5 +1,5 @@
 #pragma once
-#ifndef WIN32
+#ifdef __linux__
 #include <chrono>
 
 #include <fcntl.h>
@@ -59,25 +59,25 @@ namespace mab
       public:
         SPI(const std::string_view path = "/dev/spidev0.0")
         {
-            m_logger.error("SPI not implemented on windows!");
+            m_logger.error("SPI is only supported on Linux!");
         }
         virtual ~SPI() override {};
 
         virtual Error_t connect() override
         {
-            m_logger.error("SPI not implemented on windows!");
+            m_logger.error("SPI is only supported on Linux!");
             return Error_t::INITIALIZATION_ERROR;
         }
 
         virtual Error_t disconnect() override
         {
-            m_logger.error("SPI not implemented on windows!");
+            m_logger.error("SPI is only supported on Linux!");
             return Error_t::INITIALIZATION_ERROR;
         }
 
         virtual Error_t transfer(std::vector<u8> data, const u32 timeoutMs) override
         {
-            m_logger.error("SPI not implemented on windows!");
+            m_logger.error("SPI is only supported on Linux!");
             return Error_t::INITIALIZATION_ERROR;
         }
 
@@ -86,7 +86,7 @@ namespace mab
             const u32       timeoutMs,
             const size_t    expectedReceivedDataSize) override
         {
-            m_logger.error("SPI not implemented on windows!");
+            m_logger.error("SPI is only supported on Linux!");
             return std::make_pair(std::vector<u8>(), Error_t::INITIALIZATION_ERROR);
         }
 
@@ -95,4 +95,4 @@ namespace mab
     };
 }  // namespace mab
 
-#endif  // WIN32
+#endif  // __linux__

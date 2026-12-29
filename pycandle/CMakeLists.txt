@@ -2,12 +2,9 @@ cmake_minimum_required(VERSION 3.15)
 
 project(pyCandle)
 
-set(CMAKE_BUILD_TYPE Release)
-
-find_package(Python COMPONENTS Interpreter Development.Module)
-add_subdirectory(3rd_party/pybind11)
-message(${CMAKE_SOURCE_DIR})
+find_package(Python COMPONENTS Interpreter Development.Module REQUIRED)
+find_package(pybind11 CONFIG REQUIRED)
 pybind11_add_module(pyCandle MODULE src/bindings.cpp)
 
-target_link_libraries(pyCandle PUBLIC candle)
+target_link_libraries(pyCandle PRIVATE candle)
 install(TARGETS pyCandle LIBRARY DESTINATION .)

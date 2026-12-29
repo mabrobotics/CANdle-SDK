@@ -1,14 +1,15 @@
 cmake_minimum_required(VERSION 3.5...3.25)
 
-include(git_func.cmake)
+include(cmake/helpers.cmake)
 
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 set(CANDLESDK_VERSION_1 1)
 set(CANDLESDK_VERSION_2 5)
-set(CANDLESDK_VERSION_3 1)
+set(CANDLESDK_VERSION_3 3)
 set(CANDLESDK_VERSION
     ${CANDLESDK_VERSION_1}.${CANDLESDK_VERSION_2}.${CANDLESDK_VERSION_3})
+check_pyproject_version(${CANDLESDK_VERSION})
 add_compile_definitions(CANDLESDK_VERSION="${CANDLESDK_VERSION}")
 add_compile_definitions(CANDLESDK_VERSION_HASH="${GIT_HASH}")
 get_tag(CANDLESDK_VERSION_TAG)
@@ -50,7 +51,7 @@ if(NOT SUPPRESS_WARN)
   if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     add_compile_options(-Wfatal-errors -Wall -Wextra -Wpedantic
                         -Wno-unused-parameter -Wno-missing-field-initializers)
-    if(NOT WIN32)
+    if(NOT WIN32 AND NOT APPLE)
       add_compile_options(-Werror)
     endif()
   
@@ -68,8 +69,6 @@ if(${CMAKE_SYSTEM_PROCESSOR} STREQUAL "aarch64" OR ${CMAKE_SYSTEM_PROCESSOR}
     add_compile_options(-Wno-array-bounds -Wno-stringop-overread
                       -Wno-stringop-overflow)
 endif()
-
-set(mINI_INCLUDE_DIR ${CMAKE_SOURCE_DIR}/third_party/mINI/inc/)
 
 macro(add_unit_test_executable test_name)
     message("Adding unit test executable ${test_name}")

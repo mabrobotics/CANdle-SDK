@@ -25,16 +25,63 @@
 #include "edsEntry.hpp"
 #include "edsParser.hpp"
 #include "mab_types.hpp"
-#include "md_cfg_map.hpp"
+#include "cfg_map.hpp"
+#include "MDObjects.hpp"
+#include "md_cli.hpp"
 #include "md_update.hpp"
 #include "mini/ini.h"
-#include "mdco_config_adapter.hpp"
 
 using namespace mab;
 bool testRunning = true;
 
 namespace
 {
+    /// @brief Build an entry for an object not listed in the .eds, so it can be read by address
+    /// @param index object index
+    /// @param subIndex object subindex, if any
+    /// @param typeName CANopen name of the data type, as used in the .eds
+    /// @return entry of the given type, nullptr when the type is unknown
+    std::unique_ptr<EDSEntry> makeUnlistedEntry(u16                      index,
+                                                const std::optional<u8>& subIndex,
+                                                const std::string&       typeName)
+    {
+        struct
+        {
+            const char*          name;
+            EDSEntry::DataType_E type;
+        } const types[] = {{"BOOLEAN", EDSEntry::DataType_E::BOOLEAN},
+                           {"INTEGER8", EDSEntry::DataType_E::INTEGER8},
+                           {"INTEGER16", EDSEntry::DataType_E::INTEGER16},
+                           {"INTEGER32", EDSEntry::DataType_E::INTEGER32},
+                           {"INTEGER64", EDSEntry::DataType_E::INTEGER64},
+                           {"UNSIGNED8", EDSEntry::DataType_E::UNSIGNED8},
+                           {"UNSIGNED16", EDSEntry::DataType_E::UNSIGNED16},
+                           {"UNSIGNED32", EDSEntry::DataType_E::UNSIGNED32},
+                           {"UNSIGNED64", EDSEntry::DataType_E::UNSIGNED64},
+                           {"REAL32", EDSEntry::DataType_E::REAL32},
+                           {"VISIBLE_STRING", EDSEntry::DataType_E::VISIBLE_STRING},
+                           {"OCTET_STRING", EDSEntry::DataType_E::OCTET_STRING}};
+
+        for (const auto& type : types)
+        {
+            if (typeName != type.name)
+                continue;
+            // The default value only satisfies the constructor, the value is read from the drive
+            return std::make_unique<EDSEntry>(EDSEntry::EDSEntryMetaData{
+                .address         = {index, subIndex},
+                .parameterName   = md_objects::addressToString(index, subIndex),
+                .objectType      = EDSEntry::ObjectType_E::VALUE,
+                .storageLocation = EDSEntry::StorageLocation_E::RAM,
+                .edsValueMeta    = EDSEntry::EDSValueMetaData{.dataType   = type.type,
+                                                              .accessType =
+                                                                  EDSEntry::AccessRights_E::READ_ONLY,
+                                                              .PDOMapping      = false,
+                                                              .defaultValueStr = "0"},
+                .edsContainerMeta = std::nullopt});
+        }
+        return nullptr;
+    }
+
     /// @brief CANopen object indices are written in hex, so an argument without the 0x prefix
     /// is usually a forgotten prefix rather than a decimal index - point the user at the hex
     /// reading of what was passed, as long as that one exists in the .eds
@@ -151,7 +198,9 @@ namespace
 }  // namespace
 
 std::unique_ptr<MDCO, std::function<void(MDCO*)>> MdcoCli::getMdco(
-    const std::shared_ptr<canId_t> mdCanId, std::shared_ptr<EDSObjectDictionary> od)
+    const std::shared_ptr<canId_t>       mdCanId,
+    std::shared_ptr<EDSObjectDictionary> od,
+    bool                                 allowLegacy)
 {
     m_candleBuilder->useCAN20Frames = true;
     auto candle                     = m_candleBuilder->build().value_or(nullptr);
@@ -169,7 +218,9 @@ std::unique_ptr<MDCO, std::function<void(MDCO*)>> MdcoCli::getMdco(
         std::unique_ptr<MDCO, std::function<void(MDCO*)>>(new MDCO(*mdCanId, candle, od), deleter);
     if (md->init() == MDCO::Error_t::OK)
     {
-        useEdsMatchingFirmware(*md, od, m_edsPaths, m_log);
+        // Drives older than 3.0.0 are only reachable through the update and reset commands
+        if (!useEdsMatchingFirmware(*md, od, m_edsPaths, m_log, allowLegacy))
+            return nullptr;
         return md;
     }
     else
@@ -226,7 +277,7 @@ MdcoCli::MdcoCli(CLI::App& rootCli, CANdleToolCtx_S ctx) : m_rootCli(rootCli), m
             auto od   = loadEDS().first;
             auto mdco = getMdco(mdCanId, od);
             if (mdco == nullptr)
-                m_log.error("Failed to conect to mdco!");
+                return m_log.error("Failed to conect to mdco!");
             if (mdco->blink() != MDCO::Error_t::OK)
             {
                 m_log.error("Failed to blink MD device with ID %d", *mdCanId);
@@ -244,56 +295,69 @@ MdcoCli::MdcoCli(CLI::App& rootCli, CANdleToolCtx_S ctx) : m_rootCli(rootCli), m
     can->callback(
         [this, mdCanId, canOptions, loadEDS]()
         {
-            constexpr std::string_view canIdName = "Can ID";
-            auto                       od        = loadEDS().first;
-            auto                       mdco      = getMdco(mdCanId, od);
+            auto od   = loadEDS().first;
+            auto mdco = getMdco(mdCanId, od);
             if (mdco == nullptr)
                 return;
 
-            // node-ID range changed with firmware 3.0.0, a drive not reporting its version is
-            // older than that
-            canId_t minId = 1, maxId = 32;
-            auto [version, versionErr] = mdco->getFirmwareVersion();
-            if (versionErr == MDCO::Error_t::OK && version.s.major >= LEGACY_EDS_BELOW_FW_MAJOR)
-            {
-                minId = 10;
-                maxId = 127;
-            }
+            constexpr canId_t minId = 10, maxId = 127;
             if (*canOptions.canId < minId || *canOptions.canId > maxId)
             {
-                m_log.error("CAN id out of range! Valid range for this firmware is %u-%u",
-                            (unsigned)minId,
-                            (unsigned)maxId);
+                m_log.error(
+                    "CAN id out of range! Valid range is %u-%u", (unsigned)minId, (unsigned)maxId);
+                return;
+            }
+            if (*canOptions.canId == *mdCanId)
+            {
+                m_log.warn("Drive already has CAN id %u, nothing to change", (unsigned)*mdCanId);
                 return;
             }
 
-            // Get id object
-            auto canIdOpt = od->getEntryByName(canIdName);
-            if (!canIdOpt.has_value())
+            // set new can id, its data type differs between .eds revisions
+            EDSEntry* canIdObj = md_objects::resolveObject(*od, md_objects::CAN_ID, m_log);
+            if (canIdObj == nullptr)
+                return;
+            if (canIdObj->setFromString(std::to_string(*canOptions.canId)) !=
+                    EDSEntry::Error_t::OK ||
+                mdco->writeSDO(*canIdObj) != MDCO::Error_t::OK)
             {
-                m_log.error("%s not found in eds!", canIdName.data());
+                m_log.error("Failed setting id of %u", (unsigned)*canOptions.canId);
                 return;
             }
-            auto& canIdObj = canIdOpt.value().get();
 
-            if (!canOptions.optionsMap.at("id")->empty() && !(*canOptions.canId == *mdCanId))
+            // activate the new id, it is applied on NMT reset communication. The drive may
+            // already answer from the new id, so a failed transfer here is not conclusive, the
+            // validation below is
+            mdco->resetCommunicationNMT();
+            mdco = nullptr;
+            std::this_thread::sleep_for(std::chrono::milliseconds(500));
+
+            // validate by reading the id back from the new address
+            auto newCanId = std::make_shared<canId_t>(*canOptions.canId);
+            mdco          = getMdco(newCanId, od);
+            if (mdco == nullptr)
             {
-                // set new can id
-                canIdObj = (canopen_types::UNSIGNED32_t)(*canOptions.canId);
-                if (mdco->writeSDO(canIdObj) != MDCO::Error_t::OK)
-                {
-                    m_log.error("Failed setting id of %d", *canOptions.canId);
-                    return;
-                }
+                m_log.error("Drive does not respond on new CAN id %u", (unsigned)*newCanId);
+                return;
+            }
+            canIdObj = md_objects::resolveObject(*od, md_objects::CAN_ID, m_log);
+            if (canIdObj == nullptr || mdco->readSDO(*canIdObj) != MDCO::Error_t::OK ||
+                std::strtoul(canIdObj->getAsString().c_str(), nullptr, 0) != *newCanId)
+            {
+                m_log.error("Could not validate new CAN id %u", (unsigned)*newCanId);
+                return;
             }
 
-            if (mdco->save() != MDCO::Error_t::OK)
+            if (*canOptions.save && mdco->save() != MDCO::Error_t::OK)
             {
                 m_log.error("Failed to save parameters!");
                 return;
             }
 
-            m_log.success("Succesfully updated CAN parameters!");
+            m_log.success("CAN id changed from %u to %u%s",
+                          (unsigned)*mdCanId,
+                          (unsigned)*newCanId,
+                          *canOptions.save ? " and saved" : ", use --save to make it persistent");
         });
 
     // CONFIG ===========================================================================
@@ -316,61 +380,18 @@ MdcoCli::MdcoCli(CLI::App& rootCli, CANdleToolCtx_S ctx) : m_rootCli(rootCli), m
                 return;
             }
 
-            std::string configFilePath = *downloadConfigOptions.configFile;
+            std::filesystem::path configFilePath = *downloadConfigOptions.configFile;
             if (configFilePath.empty())
             {
                 m_log.error("Configuration file path is empty!");
                 return;
             }
-            // If the path is not specified, prepend the standard path
-            if (std::find(configFilePath.begin(), configFilePath.end(), '/') ==
-                configFilePath.end())
-            {
-                configFilePath = "/etc/candletool/config/motors/" + configFilePath;
-            }
 
-            MDConfigMap       cfgMap;
-            MDCOConfigAdapter odCfgAdapter;
-            for (auto& [regAddr, objRef] : odCfgAdapter.manufacturerRegMaping)
-            {
-                EDSEntry* objPtr = md_objects::resolveObject(*od, objRef, m_log);
-                if (objPtr == nullptr)
-                {
-                    continue;
-                }
-                if (md->readSDO(*objPtr) != MDCO::Error_t::OK)
-                {
-                    m_log.error("Obj %s could not be read from md!", objRef.label.data());
-                    continue;
-                }
-            }
-            for (auto& [regAddr, objAddress, subidxOpt] : odCfgAdapter.standardRegMaping)
-            {
-                auto& obj = subidxOpt.has_value() ? (*od)[objAddress][subidxOpt.value()]
-                                                  : (*od)[objAddress];
-                if (md->readSDO(obj) != MDCO::Error_t::OK)
-                {
-                    m_log.error("Obj %d could not be read from md!", objAddress);
-                    continue;
-                }
-            }
-
-            odCfgAdapter.configFromOd(od, cfgMap);
-            // // Write the configuration to the file
-            mINI::INIFile      configFile(configFilePath);
-            mINI::INIStructure ini;
-            for (const auto& [regAddress, cfgElement] : cfgMap.m_map)
-            {
-                if (!cfgElement.getReadable().empty())
-                    ini[cfgElement.m_tomlSection.data()][cfgElement.m_tomlKey.data()] =
-                        cfgElement.getReadable();
-            }
-            if (!configFile.generate(ini, true))
-            {
-                m_log.error("Could not write configuration to file: %s", configFilePath.c_str());
+            CfgValues_S cfg;
+            if (!cfgDownloadMdco(*md, *od, cfg) || !cfgSave(configFilePath, cfg))
                 return;
-            }
-            m_log.success("Configuration downloaded successfully to %s", configFilePath.c_str());
+            m_log.success("Configuration downloaded successfully to %s",
+                          configFilePath.string().c_str());
         });
 
     // Upload configuration file
@@ -389,58 +410,25 @@ MdcoCli::MdcoCli(CLI::App& rootCli, CANdleToolCtx_S ctx) : m_rootCli(rootCli), m
                 return;
             }
 
-            std::string configFilePath = *uploadConfigOptions.configFile;
+            std::filesystem::path configFilePath = *uploadConfigOptions.configFile;
             if (configFilePath.empty())
             {
                 m_log.error("Configuration file path is empty!");
                 return;
             }
-            // If the path is not specified, prepend the standard path
-            if (std::find(configFilePath.begin(), configFilePath.end(), '/') ==
-                configFilePath.end())
-            {
-                configFilePath = "/etc/candletool/config/motors/" + configFilePath;
-            }
+            // Same as md: absolute, relative to cwd with `./`, otherwise relative to the motors
+            // config directory
+            if (!configFilePath.is_absolute() && !configFilePath.string().starts_with("./") &&
+                !configFilePath.string().starts_with("../"))
+                configFilePath = getMotorsConfigPath() / configFilePath;
 
-            mINI::INIFile      configFile(configFilePath);
-            mINI::INIStructure ini;
-            if (!configFile.read(ini))
-            {
-                m_log.error("Could not read configuration file: %s", configFilePath.c_str());
+            CfgValues_S cfg;
+            if (!cfgLoad(configFilePath, cfg))
                 return;
-            }
-
-            MDConfigMap       cfgMap;
-            MDCOConfigAdapter odCfgAdapter;
-
-            for (auto& [address, toml] : cfgMap.m_map)
+            if (!cfgUploadMdco(*md, *od, cfg))
             {
-                auto it = ini[toml.m_tomlSection.data()][toml.m_tomlKey.data()];
-                if (it.empty())
-                {
-                    m_log.warn("Key %s.%s not found in configuration file. Skipping.",
-                               toml.m_tomlSection.data(),
-                               toml.m_tomlKey.data());
-                    continue;
-                }
-                if (!toml.setFromReadable(it))
-                {
-                    m_log.error("Could not set value for %s.%s",
-                                toml.m_tomlSection.data(),
-                                toml.m_tomlKey.data());
-                    return;
-                }
-            }
-
-            auto entries = odCfgAdapter.configToOd(cfgMap, od);
-
-            for (auto& entry : entries)
-            {
-                if (md->writeSDO(entry.get()) != MDCO::Error_t::OK)
-                {
-                    m_log.error("Error writing %s",
-                                entry.get().getEntryMetaData().parameterName.c_str());
-                }
+                m_log.error("Configuration not saved, fix the errors above and upload again");
+                return;
             }
 
             if (md->save() != MDCO::Error_t::OK)
@@ -460,7 +448,7 @@ MdcoCli::MdcoCli(CLI::App& rootCli, CANdleToolCtx_S ctx) : m_rootCli(rootCli), m
             auto od   = loadEDS().first;
             auto mdco = getMdco(mdCanId, od);
             if (mdco == nullptr)
-                m_log.error("Failed to conect to mdco!");
+                return m_log.error("Failed to conect to mdco!");
             if (mdco->clearErrors() != MDCO::Error_t::OK)
             {
                 m_log.error("Failed to clear errors!");
@@ -521,9 +509,11 @@ MdcoCli::MdcoCli(CLI::App& rootCli, CANdleToolCtx_S ctx) : m_rootCli(rootCli), m
     encoderDisplay->callback(
         [this, mdCanId, loadEDS]()
         {
-            auto          od   = loadEDS().first;
-            auto          mdco = getMdco(mdCanId, od);
-            MDCO::Error_t err  = mdco->readSDO(((*od)[0x6064]));
+            auto od   = loadEDS().first;
+            auto mdco = getMdco(mdCanId, od);
+            if (mdco == nullptr)
+                return m_log.error("Failed to conect to mdco!");
+            MDCO::Error_t err = mdco->readSDO(((*od)[0x6064]));
             if (err != MDCO::Error_t::OK)
             {
                 m_log.error("Error reading encoder value");
@@ -546,6 +536,28 @@ MdcoCli::MdcoCli(CLI::App& rootCli, CANdleToolCtx_S ctx) : m_rootCli(rootCli), m
         [this, mdCanId, readOption, loadEDS]()
         {
             auto od = loadEDS().first;
+            if (!readOption.type->empty())
+            {
+                auto entry =
+                    makeUnlistedEntry(*readOption.index, *readOption.subindex, *readOption.type);
+                if (entry == nullptr)
+                {
+                    m_log.error("Unknown data type %s!", readOption.type->c_str());
+                    return;
+                }
+                auto mdco = getMdco(mdCanId, od);
+                if (mdco == nullptr)
+                    return m_log.error("Failed to conect to mdco!");
+                if (mdco->readSDO(*entry) != MDCO::Error_t::OK)
+                {
+                    m_log.error("could not read this sdo!");
+                    return;
+                }
+                m_log.success("%s = %s",
+                              entry->getEntryMetaData().parameterName.c_str(),
+                              entry->getAsString().c_str());
+                return;
+            }
             if (!checkAddressInEds(*od, *readOption.index, *readOption.subindex, m_log))
             {
                 hintHexIndex(*od, readOption.optionsMap.at("index"), *readOption.index, m_log);
@@ -554,7 +566,7 @@ MdcoCli::MdcoCli(CLI::App& rootCli, CANdleToolCtx_S ctx) : m_rootCli(rootCli), m
 
             auto mdco = getMdco(mdCanId, od);
             if (mdco == nullptr)
-                m_log.error("Failed to conect to mdco!");
+                return m_log.error("Failed to conect to mdco!");
 
             if (readOption.subindex->has_value())
             {
@@ -616,7 +628,7 @@ MdcoCli::MdcoCli(CLI::App& rootCli, CANdleToolCtx_S ctx) : m_rootCli(rootCli), m
 
             auto mdco = getMdco(mdCanId, od);
             if (mdco == nullptr)
-                m_log.error("Failed to conect to mdco!");
+                return m_log.error("Failed to conect to mdco!");
 
             if (writeOption.subindex->has_value())
             {
@@ -671,8 +683,12 @@ MdcoCli::MdcoCli(CLI::App& rootCli, CANdleToolCtx_S ctx) : m_rootCli(rootCli), m
     reset->callback(
         [this, mdCanId, loadEDS]()
         {
-            auto          od  = loadEDS().first;
-            auto          md  = getMdco(mdCanId, od);
+            // the reset command lives at 0x2003:02 in md_1.1 and at 0x2023:08 in md_1.2, the
+            // dictionary matching the drive firmware is picked so both are reachable
+            auto od = loadEDS().first;
+            auto md = getMdco(mdCanId, od, true);
+            if (md == nullptr)
+                return m_log.error("Failed to conect to mdco!");
             MDCO::Error_t err = md->reset();
             if (err != MDCO::Error_t::OK)
             {
@@ -689,12 +705,67 @@ MdcoCli::MdcoCli(CLI::App& rootCli, CANdleToolCtx_S ctx) : m_rootCli(rootCli), m
     update->callback(
         [this, mdCanId, updateOptions]()
         {
-            updateMd(updateOptions,
-                     UpdateReset_E::CANOPEN,
-                     mdCanId,
-                     m_candleBuilder,
-                     *m_ctx.packageEtcPath,
-                     m_log);
+            const UpdateOptions& o     = updateOptions;
+            mdUpdate::Drive_E    drive = mdUpdate::Drive_E::MDCO;
+            if (*o.recovery)
+                drive = mdUpdate::Drive_E::BOOTLOADER;
+            else if (*o.legacyMigration)
+                drive = mdUpdate::Drive_E::MDCO_LEGACY;
+            const mdUpdate::Target target = {
+                *mdCanId, drive, m_candleBuilder, *m_ctx.packageEtcPath};
+
+            if (!o.readStorage->empty())
+            {
+                mdUpdate::readStorage(target, *o.readStorage);
+                return;
+            }
+
+            if (*o.forceErase)
+            {
+                m_log.info(
+                    "The force-erase will erase the whole configuration from the drive, "
+                    "including bootloader configuration. Drives' CAN ID will be set default 100 "
+                    "(0x64)! Proceed?");
+                if (!userConfirm())
+                    return m_log.error("Factory Reset aborted by user!");
+                mdUpdate::eraseConfig(target);
+                return;
+            }
+
+            std::filesystem::path file = *o.pathToMabFile;
+            if (!file.empty())
+                m_log.info("Overriding download of file. Using local provided path.");
+            else
+            {
+                version_ut version = {.i = 0};
+                const bool latest  = *o.fwVersion == "latest";
+                if (!latest && !mdUpdate::parseVersion(*o.fwVersion, &version))
+                    return m_log.error(
+                        "Please provide version of fw (X.Y.Z) or \"latest\" keyword in the "
+                        "argument! For example candletool mdco update latest");
+                if (!latest && version.s.major < 3)
+                {
+                    if (*o.legacyMigration)
+                        return m_log.error(
+                            "Legacy migration only installs firmware 3.0.0 or newer!");
+                    if (*o.otherVariant)
+                        return m_log.error(
+                            "Switching between MD and MDCO firmware requires firmware >= 3.0.0! "
+                            "Refer to https://mabrobotics.github.io/MD80-x-CANdle-Documentation "
+                            "Downloads section, for manual procedure of migration between MD "
+                            "Protocol and CANOpen.");
+                    mdUpdate::flashLegacy(target, *o.fwVersion);
+                    return;
+                }
+                auto downloaded =
+                    mdUpdate::download(*o.fwVersion,
+                                       *o.otherVariant ? MabFileParser::Variant_E::MD
+                                                       : MabFileParser::Variant_E::MDCO);
+                if (!downloaded)
+                    return;
+                file = *downloaded;
+            }
+            mdUpdate::flash(target, file);
         });
 
     // Calibration
@@ -712,12 +783,40 @@ MdcoCli::MdcoCli(CLI::App& rootCli, CANdleToolCtx_S ctx) : m_rootCli(rootCli), m
             auto od   = loadEDS().first;
             auto mdco = getMdco(mdCanId, od);
             if (mdco == nullptr)
-                m_log.error("Failed to conect to mdco!");
+                return m_log.error("Failed to conect to mdco!");
             if (mdco->enterConfigMode() != MDCO::Error_t::OK)
             {
                 m_log.error("Could not enter config mode!");
                 return;
             }
+
+            // Resistance and inductance are measured by the main encoder calibration, the aux
+            // one uses them, so they are cleared only when the main one runs
+            if (*calibrationOptions.autodetect)
+            {
+                if (*calibrationOptions.calibrationOfEncoder != std::string_view("main"))
+                {
+                    m_log.error("--autodetect needs the main encoder calibration");
+                    return;
+                }
+                for (const char* name : {"Phase Resistance", "Phase Inductance"})
+                {
+                    auto obj = od->getEntryByName(name);
+                    if (!obj.has_value())
+                    {
+                        m_log.error("Could not find %s in the .eds file!", name);
+                        return;
+                    }
+                    obj.value().get() = (canopen_types::REAL32_t)0.f;
+                    if (mdco->writeSDO(obj.value().get()) != MDCO::Error_t::OK)
+                    {
+                        m_log.error("Could not clear %s!", name);
+                        return;
+                    }
+                }
+                m_log.info("Motor resistance and inductance cleared");
+            }
+
             auto calibrationOpt = od->getEntryByName(calibrationName);
             if (!calibrationOpt.has_value())
             {
@@ -733,6 +832,39 @@ MdcoCli::MdcoCli(CLI::App& rootCli, CANdleToolCtx_S ctx) : m_rootCli(rootCli), m
                 return;
             }
             m_log.info("Calibration is running...");
+
+            // Wait up to calibrationTime, finish early once the "routine in progress" flag has
+            // been seen and then cleared (firmware without the flag -> full wait)
+            constexpr f32 calibrationTime = 25;  // seconds
+            constexpr u32 ROUTINE_BIT = 1u << (u32)MDStatus::MiscStatusBits::WarnRoutineInProgress;
+            EDSEntry*     miscStatus  = md_objects::resolveObject(*od, md_objects::MISC_STATUS, m_log);
+            bool          seenRunning = false;
+            f32           dt          = 0.25;
+            // drive resets after calibration, failed reads are expected -> mute them
+            mdco->setLogLevel(Logger::LogLevel_E::SILENT);
+            for (f32 t = 0.; t < calibrationTime; t += dt)
+            {
+                m_log.progress(t / calibrationTime);
+                usleep(dt * 1'000'000);
+                if (miscStatus == nullptr || mdco->readSDO(*miscStatus) != MDCO::Error_t::OK)
+                    continue;
+                bool running = (canopen_types::UNSIGNED32_t)*miscStatus & ROUTINE_BIT;
+                if (running)
+                    seenRunning = true;
+                else if (seenRunning)
+                    break;
+            }
+            mdco->setLogLevel(std::nullopt);
+            m_log.progress(1.0f);
+
+            auto encoderStatus = *calibrationOptions.calibrationOfEncoder == std::string_view("main")
+                                     ? mdco->getMainEncoderStatus()
+                                     : mdco->getOutputEncoderStatus();
+            if (encoderStatus.second != MDCO::Error_t::OK)
+                return m_log.error("Could not get calibration status from MD!");
+            if (encoderStatus.first.at(MDStatus::EncoderStatusBits::ErrorCalibration).isSet())
+                return m_log.error("Calibration failed!");
+            m_log.success("Calibration completed!");
         });
 
     // SETUP info
@@ -743,7 +875,10 @@ MdcoCli::MdcoCli(CLI::App& rootCli, CANdleToolCtx_S ctx) : m_rootCli(rootCli), m
             auto od   = loadEDS().first;
             auto mdco = getMdco(mdCanId, od);
             if (mdco == nullptr)
+            {
                 m_log.error("Failed to conect to mdco!");
+                return;
+            }
 
             for (auto& object : *od)
             {
@@ -798,6 +933,32 @@ MdcoCli::MdcoCli(CLI::App& rootCli, CANdleToolCtx_S ctx) : m_rootCli(rootCli), m
                    << object.second.getAsString();
                 m_log.info("%s", ss.str().c_str());
             }
+
+            // Same summary as md info
+            auto readStatus = [&](const md_objects::ObjectRef& ref) -> u32
+            {
+                EDSEntry* obj = md_objects::resolveObject(*od, ref, m_log);
+                if (obj == nullptr)
+                    return 0;
+                if (mdco->readSDO(*obj) != MDCO::Error_t::OK)
+                {
+                    m_log.error("could not read %s", ref.label.data());
+                    return 0;
+                }
+                return (u32)std::strtoul(obj->getAsString().c_str(), nullptr, 0);
+            };
+            m_log << std::endl;
+            printStatusSummary(m_log,
+                               {.mainEncoder   = readStatus(md_objects::MAIN_ENCODER_STATUS),
+                                .auxEncoder    = readStatus(md_objects::AUX_ENCODER_STATUS),
+                                .calibration   = readStatus(md_objects::CALIBRATION_STATUS),
+                                .bridge        = readStatus(md_objects::BRIDGE_STATUS),
+                                .hardware      = readStatus(md_objects::HARDWARE_STATUS),
+                                .communication = readStatus(md_objects::COMMUNICATION_STATUS),
+                                .motion        = readStatus(md_objects::MOTION_STATUS),
+                                .misc          = readStatus(md_objects::MISC_STATUS),
+                                .config        = readStatus(md_objects::CONFIG_STATUS),
+                                .hasAuxEncoder = readStatus(md_objects::AUX_ENCODER_TYPE) != 0});
         });
 
     // Save
@@ -834,7 +995,7 @@ MdcoCli::MdcoCli(CLI::App& rootCli, CANdleToolCtx_S ctx) : m_rootCli(rootCli), m
     CLI::App* testMoveAbs = testMove->add_subcommand(
         "absolute", "Move motor to absolute position using position profile mode.");
 
-    MoveOptions moveOptionsAbs(testMoveAbs);
+    MoveOptions moveOptionsAbs(testMoveAbs, "rad");
 
     testMoveAbs->callback(
         [this, mdCanId, loadEDS, moveOptionsAbs]()
@@ -846,7 +1007,8 @@ MdcoCli::MdcoCli(CLI::App& rootCli, CANdleToolCtx_S ctx) : m_rootCli(rootCli), m
             if (mdco->setOperationMode(mab::ModesOfOperation::ProfilePosition) != MDCO::Error_t::OK)
                 return m_log.error("Failed move");
 
-            if (mdco->setTargetVelocity(1'000'000) != MDCO::Error_t::OK)
+            // cruise speed of the profile
+            if (mdco->setProfileVelocity(10.0f) != MDCO::Error_t::OK)
                 return m_log.error("Failed move");
 
             if (mdco->setTargetPosition(*moveOptionsAbs.target) != MDCO::Error_t::OK)
@@ -880,7 +1042,7 @@ MdcoCli::MdcoCli(CLI::App& rootCli, CANdleToolCtx_S ctx) : m_rootCli(rootCli), m
     CLI::App* testMoveRel = testMove->add_subcommand(
         "relative", "Move motor to relative position using impedance mode.");
 
-    MoveOptions moveOptionsRel(testMoveRel);
+    MoveOptions moveOptionsRel(testMoveRel, "rad");
 
     testMoveRel->callback(
         [this, mdCanId, loadEDS, moveOptionsRel]()
@@ -888,7 +1050,7 @@ MdcoCli::MdcoCli(CLI::App& rootCli, CANdleToolCtx_S ctx) : m_rootCli(rootCli), m
             auto od   = loadEDS().first;
             auto mdco = getMdco(mdCanId, od);
             if (mdco == nullptr)
-                m_log.error("Failed to conect to mdco!");
+                return m_log.error("Failed to conect to mdco!");
             if (mdco->disable() != MDCO::Error_t::OK)
             {
                 m_log.error("Failed move");
@@ -901,10 +1063,10 @@ MdcoCli::MdcoCli(CLI::App& rootCli, CANdleToolCtx_S ctx) : m_rootCli(rootCli), m
             }
 
             // Arbitrary clamping, better to change that in the future
-            *moveOptionsRel.target = std::clamp(*moveOptionsRel.target, -320'000, 320'000);
+            *moveOptionsRel.target = std::clamp(*moveOptionsRel.target, -2.0f, 2.0f);
 
-            i32 target = mdco->getPosition().first;
-            i32 step   = *moveOptionsRel.target / 100;
+            float target = mdco->getPosition().first;
+            float step   = *moveOptionsRel.target / 100;
             mdco->setTargetPosition(target);
 
             if (mdco->enable() != MDCO::Error_t::OK)
@@ -934,7 +1096,7 @@ MdcoCli::MdcoCli(CLI::App& rootCli, CANdleToolCtx_S ctx) : m_rootCli(rootCli), m
     CLI::App* testMoveVel =
         testMove->add_subcommand("velocity", "Move motor with specified velocity.");
 
-    MoveOptions moveOptionsVel(testMoveVel);
+    MoveOptions moveOptionsVel(testMoveVel, "rad/s");
 
     testMoveVel->callback(
         [this, mdCanId, loadEDS, moveOptionsVel]()
@@ -942,14 +1104,13 @@ MdcoCli::MdcoCli(CLI::App& rootCli, CANdleToolCtx_S ctx) : m_rootCli(rootCli), m
             auto od   = loadEDS().first;
             auto mdco = getMdco(mdCanId, od);
             if (mdco == nullptr)
-                m_log.error("Failed to conect to mdco!");
+                return m_log.error("Failed to conect to mdco!");
             if (mdco->disable() != MDCO::Error_t::OK)
             {
                 m_log.error("Failed move");
                 return;
             }
-            if (mdco->setOperationMode(mab::ModesOfOperation::CyclicSyncVelocity) !=
-                MDCO::Error_t::OK)
+            if (mdco->setOperationMode(mab::ModesOfOperation::ProfileVelocity) != MDCO::Error_t::OK)
             {
                 m_log.error("Failed move");
                 return;
@@ -961,8 +1122,7 @@ MdcoCli::MdcoCli(CLI::App& rootCli, CANdleToolCtx_S ctx) : m_rootCli(rootCli), m
                 m_log.error("Failed move");
                 return;
             }
-            if (mdco->setOperationMode(mab::ModesOfOperation::CyclicSyncVelocity) !=
-                MDCO::Error_t::OK)
+            if (mdco->setOperationMode(mab::ModesOfOperation::ProfileVelocity) != MDCO::Error_t::OK)
             {
                 m_log.error("Failed move");
                 return;
