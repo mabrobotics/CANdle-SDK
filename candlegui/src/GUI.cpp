@@ -380,18 +380,9 @@ void GraphicInterface::drawErrorMenuBar()
 
     ImGui::Text("Connection status:");
     ImGui::SameLine();
-    if (errorConnectionOccurred)
-    {
-        ImGui::PushStyleColor(ImGuiCol_Text, GuiStyle::redColor);
-        ImGui::Text("%s", errorMessage.c_str());
-        ImGui::PopStyleColor();
-    }
-    else
-    {
-        ImGui::PushStyleColor(ImGuiCol_Text, GuiStyle::greenColor);
-        ImGui::Text("%s", errorMessage.c_str());
-        ImGui::PopStyleColor();
-    }
+    ImGui::TextColored(errorConnectionOccurred ? GuiStyle::redColor : GuiStyle::greenColor,
+                       "%s",
+                       errorMessage.c_str());
 
     ImGui::SameLine();
     ImGui::Text("Status:");

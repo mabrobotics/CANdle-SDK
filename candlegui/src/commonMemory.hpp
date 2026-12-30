@@ -271,7 +271,7 @@ struct commonMemory_S
     float            targetAcceleration = 0.0f;
     float            targetDeceleration = 0.0f;
 
-    std::string errorMessage;
+    std::string errorMessage            = "No CANdle connected - select one in Bus & Actuators";
     std::string errorQuickStatusMessage = "No errors";
     std::string errorEncoderStatusMessage;
     std::string errorHardwareStatusMessage;
@@ -375,7 +375,7 @@ struct commonMemory_S
 
     // Errors
     std::atomic<bool> errorOccurred{false};
-    std::atomic<bool> errorConnectionOccurred{false};
+    std::atomic<bool> errorConnectionOccurred{true};
     std::atomic<bool> errorQuickStatusOccurred{false};
     std::atomic<bool> errorEncoderOccurred{false};
     std::atomic<bool> errorHardwareOccurred{false};
