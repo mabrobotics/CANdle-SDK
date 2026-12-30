@@ -127,7 +127,7 @@ int main(int argc, char** argv)
     GraphicInterface interface(m_common, m_global, io);
 
     // Initialization of candlehardware thread
-    HardwareThread hardwareCandle(m_common, m_global);
+    HardwareThread hardwareCandle(m_common, m_global, 0);
     hardwareCandle.init();
     std::thread hardware(&HardwareThread::candleLoop, &hardwareCandle, std::ref(isRunning));
 

@@ -9,8 +9,9 @@
 #include "mab_types.hpp"
 
 HardwareThread::HardwareThread(std::shared_ptr<commonMemory_S> commonMemory,
-                               std::shared_ptr<globalMemory_S> globalMemory)
-    : m_data(commonMemory), m_global(globalMemory)
+                               std::shared_ptr<globalMemory_S> globalMemory,
+                               uint8_t                         candleIndex)
+    : m_data(commonMemory), m_global(globalMemory), m_candleIndex(candleIndex)
 
 {
 }
@@ -908,15 +909,12 @@ void HardwareThread::init()
 void HardwareThread::candleLoop(std::atomic<bool>& isRunning)
 {
     bool hardwareLastTestStarted = false;
-    bool wasRecording            = false;
     bool wasRecordingStarted     = false;
-    bool recordingStartedByTest  = false;
 
     std::chrono::time_point<std::chrono::steady_clock> nextExecTime =
         std::chrono::steady_clock::now();
     std::chrono::time_point<std::chrono::steady_clock> testStartTime =
         std::chrono::steady_clock::now();
-    std::chrono::steady_clock::time_point recordStartTime = std::chrono::steady_clock::now();
 
     while (isRunning)
     {
@@ -989,23 +987,25 @@ void HardwareThread::candleLoop(std::atomic<bool>& isRunning)
         const bool startRecording = (testStarted && m_global->recordDuringTest.load()) ||
                                     (scriptRunning && m_global->recordDuringScriptTest.load());
 
-        if (startRecording && !wasRecordingStarted && !m_global->recording.load())
+        if (startRecording != wasRecordingStarted)
         {
-            m_global->recording.store(true);
-            recordingStartedByTest = true;
-        }
+            std::lock_guard<std::mutex> recLock(m_global->recMtx);
+            m_global->autoRecordCount += startRecording ? 1 : -1;
 
-        if (!startRecording && wasRecordingStarted && recordingStartedByTest)
-        {
-            m_global->recording.store(false);
-            recordingStartedByTest = false;
+            if (startRecording && !m_global->recording)
+            {
+                m_global->recordStartTime = std::chrono::steady_clock::now();
+                m_global->startedByTest   = true;
+                m_global->recording       = true;
+            }
+            if (m_global->autoRecordCount == 0 && m_global->startedByTest)
+            {
+                m_global->recording     = false;
+                m_global->startedByTest = false;
+            }
         }
-        wasRecordingStarted = startRecording;
-
-        const bool isRecording = m_global->recording.load(std::memory_order_acquire);
-        if (isRecording && !wasRecording)
-            recordStartTime = std::chrono::steady_clock::now();
-        wasRecording = isRecording;
+        wasRecordingStarted    = startRecording;
+        const bool isRecording = m_global->recording;
 
         if (selectedCandle)
         {
@@ -1541,16 +1541,19 @@ void HardwareThread::candleLoop(std::atomic<bool>& isRunning)
 
                         if (isRecording)
                         {
+                            std::lock_guard<std::mutex> recLock(m_global->recMtx);
+
                             RecordSample_S sample = {};
                             sample.time =
-                                std::chrono::duration<double>(now - recordStartTime).count();
-                            sample.id         = md.m_canId;
-                            sample.position   = pos;
-                            sample.velocity   = vel;
-                            sample.torque     = trq;
-                            sample.mosfetTemp = mosfetTemp;
+                                std::chrono::duration<double>(now - m_global->recordStartTime)
+                                    .count();
+                            sample.id          = md.m_canId;
+                            sample.candleIndex = m_candleIndex;
+                            sample.position    = pos;
+                            sample.velocity    = vel;
+                            sample.torque      = trq;
+                            sample.mosfetTemp  = mosfetTemp;
 
-                            std::lock_guard<std::mutex> recLock(m_global->recMtx);
                             m_global->recPending.push_back(sample);
                         }
                     }
@@ -1591,10 +1594,11 @@ void HardwareThread::candleLoop(std::atomic<bool>& isRunning)
 
                     if (isRecording)
                     {
-                        const double recordTime =
-                            std::chrono::duration<double>(statusNow - recordStartTime).count();
-
                         std::lock_guard<std::mutex> reclock(m_global->recMtx);
+
+                        const double recordTime =
+                            std::chrono::duration<double>(statusNow - m_global->recordStartTime)
+                                .count();
 
                         for (size_t i = 0; i < mdStatusLocal.size(); ++i)
                         {
@@ -1606,12 +1610,13 @@ void HardwareThread::candleLoop(std::atomic<bool>& isRunning)
                                 continue;
 
                             RecordSample_S sample;
-                            sample.time       = recordTime;
-                            sample.id         = status.id;
-                            sample.position   = status.position;
-                            sample.velocity   = status.velocity;
-                            sample.torque     = status.torque;
-                            sample.mosfetTemp = status.driverTemp;
+                            sample.time        = recordTime;
+                            sample.id          = status.id;
+                            sample.candleIndex = m_candleIndex;
+                            sample.position    = status.position;
+                            sample.velocity    = status.velocity;
+                            sample.torque      = status.torque;
+                            sample.mosfetTemp  = status.driverTemp;
 
                             m_global->recPending.push_back(sample);
                         }

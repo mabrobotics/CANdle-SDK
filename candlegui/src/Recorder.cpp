@@ -66,7 +66,7 @@ FILE* Recorder::openNewRecording()
     if (file == nullptr)
         return nullptr;
 
-    RecordHeader_S header = {{'M', 'D', 'R', 'C'}, sizeof(RecordSample_S), 0};
+    RecordHeader_S header = {{'M', 'D', 'R', 'C'}, sizeof(RecordSample_S), 1};
     fwrite(&header, sizeof(header), 1, file);
 
     m_global->recSamplesWritten = 0;
@@ -87,8 +87,8 @@ bool exportToCsv(const std::string& binPath, const std::string& csvPath)
         return false;
     }
 
-    std::map<uint32_t, FILE*> outFiles;
-    bool                      failed = false;
+    std::map<std::pair<int, uint32_t>, FILE*> outFiles;
+    bool                                      failed = false;
 
     std::vector<RecordSample_S> batch(4096);
     size_t                      n;
@@ -99,10 +99,12 @@ bool exportToCsv(const std::string& binPath, const std::string& csvPath)
         {
             const RecordSample_S& sample = batch[i];
 
-            FILE*& out = outFiles[sample.id];
+            int    candleIndex = (header.version == 0) ? 0 : sample.candleIndex;
+            FILE*& out         = outFiles[{candleIndex, sample.id}];
             if (out == nullptr)
             {
-                std::string path = csvPath + "_MD" + std::to_string(sample.id) + ".csv";
+                std::string path = csvPath + "_CANdle" + std::to_string(candleIndex) + "_MD" +
+                                   std::to_string(sample.id) + ".csv";
                 out              = fopen(path.c_str(), "w");
                 if (out == nullptr)
                 {

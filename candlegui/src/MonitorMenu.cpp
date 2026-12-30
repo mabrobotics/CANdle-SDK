@@ -402,7 +402,11 @@ void MonitorMenu::drawRecordingButtons()
             recording ? "Stop recording###RecordButton" : "Start recording###RecordButton",
             tableSize))
     {
-        m_global->recording.store(!recording);
+        std::lock_guard<std::mutex> recLock(m_global->recMtx);
+        if (!recording)
+            m_global->recordStartTime = std::chrono::steady_clock::now();
+        m_global->startedByTest = false;
+        m_global->recording     = !recording;
     }
     GuiStyle::endButtonImportantStyle();
 

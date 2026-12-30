@@ -9,7 +9,7 @@ struct RecordHeader_S
 {
     char     identifier[4];
     uint32_t sampleSize;
-    uint32_t reserved;
+    uint32_t version;
 };
 
 class Recorder

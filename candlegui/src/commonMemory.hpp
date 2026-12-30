@@ -66,10 +66,11 @@ struct RecordSample_S
 {
     double       time = NAN;
     mab::canId_t id;
-    float        position   = NAN;
-    float        velocity   = NAN;
-    float        torque     = NAN;
-    float        mosfetTemp = NAN;
+    uint8_t      candleIndex = 0;
+    float        position    = NAN;
+    float        velocity    = NAN;
+    float        torque      = NAN;
+    float        mosfetTemp  = NAN;
 };
 
 struct MDGroup_S
@@ -225,6 +226,10 @@ struct globalMemory_S
     std::atomic<uint64_t>       recSamplesWritten{0};
     std::mutex                  recMtx;
     std::vector<RecordSample_S> recPending;
+
+    std::chrono::steady_clock::time_point recordStartTime;
+    int                                   autoRecordCount = 0;
+    bool                                  startedByTest   = false;
 
     std::shared_ptr<LogBuffer> loggerCli = std::make_shared<LogBuffer>();
 };
