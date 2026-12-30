@@ -213,6 +213,58 @@ void GraphicInterface::loop()
 
 /*
 
+CANdle management
+
+*/
+
+void GraphicInterface::addCandle(std::shared_ptr<commonMemory_S> data)
+{
+    std::unique_ptr<CandleDevice_S> device = std::make_unique<CandleDevice_S>();
+
+    device->index    = nextCandleIndex++;
+    device->data     = data;
+    device->hardware = std::make_unique<HardwareThread>(data, m_global, device->index);
+    device->hardware->init();
+    device->thread =
+        std::thread(&HardwareThread::candleLoop, device->hardware.get(), std::ref(device->running));
+
+    candles.push_back(std::move(device));
+}
+
+void GraphicInterface::setActiveCandle(int i)
+{
+    m_data = candles[i]->data;
+    m_monitorWindow.setData(m_data);
+    m_testScriptWindow.setData(m_data);
+    m_busActuatorWindow.setData(m_data);
+    m_diagnosticsWindow.setData(m_data);
+}
+
+void GraphicInterface::openCandle(const std::string& serial)
+{
+    for (int i = 0; i < (int)candles.size(); i++)
+    {
+        commonMemory_S& data = *candles[i]->data;
+        if (data.chosenSerial != serial && !data.chosenSerial.empty())
+            continue;
+
+        data.chosenSerial = serial;
+        if (!data.candleAvailable)
+            data.selectedCandle = true;
+        setActiveCandle(i);
+        return;
+    }
+
+    auto data            = std::make_shared<commonMemory_S>();
+    data->busType        = m_data->busType;
+    data->chosenSerial   = serial;
+    data->selectedCandle = true;
+    addCandle(data);
+    setActiveCandle((int)candles.size() - 1);
+}
+
+/*
+
 Main menu draw functions
 
 */
@@ -2676,50 +2728,4 @@ void GraphicInterface::drawSplitterLine(bool horizontal)
         float x = std::floor((min.x + max.x) * 0.5f);
         ImGui::GetWindowDrawList()->AddLine(ImVec2(x, min.y), ImVec2(x, max.y), color);
     }
-}
-
-void GraphicInterface::addCandle(std::shared_ptr<commonMemory_S> data)
-{
-    std::unique_ptr<CandleDevice_S> device = std::make_unique<CandleDevice_S>();
-
-    device->index    = nextCandleIndex++;
-    device->data     = data;
-    device->hardware = std::make_unique<HardwareThread>(data, m_global, device->index);
-    device->hardware->init();
-    device->thread =
-        std::thread(&HardwareThread::candleLoop, device->hardware.get(), std::ref(device->running));
-
-    candles.push_back(std::move(device));
-}
-
-void GraphicInterface::setActiveCandle(int i)
-{
-    m_data = candles[i]->data;
-    m_monitorWindow.setData(m_data);
-    m_testScriptWindow.setData(m_data);
-    m_busActuatorWindow.setData(m_data);
-    m_diagnosticsWindow.setData(m_data);
-}
-
-void GraphicInterface::openCandle(const std::string& serial)
-{
-    for (int i = 0; i < (int)candles.size(); i++)
-    {
-        commonMemory_S& data = *candles[i]->data;
-        if (data.chosenSerial != serial && !data.chosenSerial.empty())
-            continue;
-
-        data.chosenSerial = serial;
-        if (!data.candleAvailable)
-            data.selectedCandle = true;
-        setActiveCandle(i);
-        return;
-    }
-
-    auto data            = std::make_shared<commonMemory_S>();
-    data->busType        = m_data->busType;
-    data->chosenSerial   = serial;
-    data->selectedCandle = true;
-    addCandle(data);
-    setActiveCandle((int)candles.size() - 1);
 }

@@ -139,11 +139,16 @@ class GraphicInterface
 
     const char* getModeName(mab::MdMode_E mode);
 
+    // CANdle management
+    void addCandle(std::shared_ptr<commonMemory_S> data);
+    void setActiveCandle(int i);
+    void openCandle(const std::string& serial);
+
     // Main menu draw functions
-    void drawErrorMenuBar();
     void drawMenuTopBar();
     void drawMenuBottomBar();
     void drawTestMenuBar();
+    void drawErrorMenuBar();
     void drawLeftMenuBar();
     void drawRightMenuBar();
     void drawMainMenu();
@@ -217,7 +222,4 @@ class GraphicInterface
 
     // Helpers
     void drawSplitterLine(bool horizontal);
-    void addCandle(std::shared_ptr<commonMemory_S> data);
-    void setActiveCandle(int i);
-    void openCandle(const std::string& serial);
 };
