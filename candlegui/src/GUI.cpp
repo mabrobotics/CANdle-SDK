@@ -2152,7 +2152,7 @@ void GraphicInterface::drawTorquePlot(ImVec2 size, ImPlotFlags plotFlag)
             ImPlot::PlotStairs(
                 "Target Torque", m_data->plotTime, m_data->plotTargetTorque, pointsCount, spec);
 
-        plotCursors(cursorAPositionVel,
+        plotCursors(cursorAPositionTrq,
                     cursorBPositionTrq,
                     cursorAHorPositionTrq,
                     cursorBHorPositionTrq,
