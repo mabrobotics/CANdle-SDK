@@ -71,6 +71,7 @@ class BusActuatorMenu
     // Draw Buttons
     void drawScanBusButton();
     void drawDiscoverMDsButton();
+    void drawCancelDiscoverMDsButton();
     void drawGroupButtons();
     void drawAddGroupButton();
 

@@ -927,10 +927,10 @@ void HardwareThread::candleLoop(std::atomic<bool>& isRunning)
 
         if (!selectedMD)
             m_data->errorOccurred = false;
-        bool updateParametersTest    = m_data->updateParametersTest.exchange(false);
-        bool buttonDiscoverMdPressed = m_data->buttonDiscoverMdPressed.exchange(false);
-        // bool buttonDiscoverCandlePressed = m_data->buttonDiscoverCandlePressed.exchange(false);
-        bool buttonSelectMdPressed = m_data->buttonSelectMdPressed.exchange(false);
+        bool updateParametersTest          = m_data->updateParametersTest.exchange(false);
+        bool buttonDiscoverMdPressed       = m_data->buttonDiscoverMdPressed.exchange(false);
+        bool buttonCancelDiscoverMDPressed = m_data->buttonCancelDiscoverMDPressed.exchange(false);
+        bool buttonSelectMdPressed         = m_data->buttonSelectMdPressed.exchange(false);
         bool buttonSelectMDForDiagnosticsPressed =
             m_data->buttonSelectMDForDiagnosticsPressed.exchange(false);
         bool buttonClearErrorsPressed = m_data->buttonClearErrorsPressed.exchange(false);
@@ -1125,6 +1125,9 @@ void HardwareThread::candleLoop(std::atomic<bool>& isRunning)
                 }
                 mdListChanged = true;
             }
+
+            if (buttonCancelDiscoverMDPressed)
+                m_data->discoverOngoing = false;
 
             if (m_data->discoverOngoing)
             {

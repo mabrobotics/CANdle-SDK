@@ -508,13 +508,24 @@ void GraphicInterface::drawLeftMenuBar()
     GuiStyle::childOuterStyle();
     if (ImGui::BeginChild("Left Menu", ImVec2(0, -spaceForTestMenu), ImGuiChildFlags_Borders))
     {
-        bool testOngoing        = m_data->testOngoing;
-        bool buttonEstopPressed = m_global->estopButtonPressed;
-        bool disabled           = testOngoing || buttonEstopPressed;
+        const bool candleAvailable    = m_data->candleAvailable;
+        const bool testOngoing        = m_data->testOngoing;
+        const bool buttonEstopPressed = m_global->estopButtonPressed;
+        const bool disabled           = testOngoing || buttonEstopPressed;
 
         ImGui::BeginDisabled(disabled);
 
         drawDiscoverMDButton();
+        ImGui::SameLine();
+        drawCancelDiscoverMDsButton();
+        if (!candleAvailable)
+        {
+            ImGui::SameLine();
+            GuiStyle::drawHelper(
+                "No CANdle selected.\n"
+                "Go to Bus & Actuators, press Scan Bus and select your CANdle.");
+        }
+
         drawSelectMDButton();
         drawSelectModeButton();
 
@@ -1126,6 +1137,8 @@ void GraphicInterface::drawDiscoverMDButton()
     const bool discoverOngoing = m_data->discoverOngoing;
     const bool candleAvailable = m_data->candleAvailable;
 
+    const float cancelWidth = GuiStyle::largeButtonHeight + ImGui::GetStyle().ItemSpacing.x;
+
     ImGui::BeginDisabled(discoverOngoing || !candleAvailable);
 
     std::string chosenIDname = "";
@@ -1144,22 +1157,30 @@ void GraphicInterface::drawDiscoverMDButton()
 
     GuiStyle::buttonStyle();
     ImGui::SetCursorPosX(GuiStyle::leftMenuPadding);
-    if (ImGui::Button(chosenIDname.c_str(),
-                      ImVec2(GuiStyle::leftMenuWideButtonWidth, GuiStyle::largeButtonHeight)))
+    if (ImGui::Button(chosenIDname.c_str(), ImVec2(-cancelWidth, GuiStyle::largeButtonHeight)))
     {
         m_data->buttonDiscoverMdPressed = true;
     }
     GuiStyle::endButtonStyle();
 
     ImGui::EndDisabled();
+}
 
-    if (!candleAvailable)
+void GraphicInterface::drawCancelDiscoverMDsButton()
+{
+    const bool candleAvailable = m_data->candleAvailable;
+    const bool discoverOngoing = m_data->discoverOngoing;
+
+    ImGui::BeginDisabled(!candleAvailable || !discoverOngoing);
+
+    GuiStyle::buttonCloseStyle();
+    if (ImGui::Button("X", ImVec2(GuiStyle::largeButtonHeight, GuiStyle::largeButtonHeight)))
     {
-        ImGui::SameLine();
-        GuiStyle::drawHelper(
-            "No CANdle selected.\n"
-            "Go to Bus & Actuators, press Scan Bus and select your CANdle.");
+        m_data->buttonCancelDiscoverMDPressed = true;
     }
+    GuiStyle::endButtonStyle();
+
+    ImGui::EndDisabled();
 }
 
 void GraphicInterface::drawSelectMDButton()

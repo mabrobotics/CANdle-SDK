@@ -166,6 +166,7 @@ class GraphicInterface
     void drawTestManualButton();
     void drawTestEndButton();
     void drawDiscoverMDButton();
+    void drawCancelDiscoverMDsButton();
     void drawSelectMDButton();
     void drawSelectModeButton();
     void drawRestorePlotsButton();
