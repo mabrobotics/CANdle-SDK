@@ -904,16 +904,15 @@ void HardwareThread::init()
 
 void HardwareThread::candleLoop(std::atomic<bool>& isRunning)
 {
-    const std::chrono::microseconds                    dt = std::chrono::microseconds(1000);
+    bool hardwareLastTestStarted = false;
+    bool wasRecording            = false;
+    bool wasRecordingStarted     = false;
+    bool recordingStartedByTest  = false;
+
     std::chrono::time_point<std::chrono::steady_clock> nextExecTime =
         std::chrono::steady_clock::now();
-
-    static std::chrono::time_point<std::chrono::steady_clock> testStartTime =
+    std::chrono::time_point<std::chrono::steady_clock> testStartTime =
         std::chrono::steady_clock::now();
-    static bool                           hardwareLastTestStarted = false;
-    bool                                  wasRecording            = false;
-    bool                                  wasRecordingStarted     = false;
-    bool                                  recordingStartedByTest  = false;
     std::chrono::steady_clock::time_point recordStartTime = std::chrono::steady_clock::now();
 
     while (isRunning)
@@ -1122,13 +1121,18 @@ void HardwareThread::candleLoop(std::atomic<bool>& isRunning)
 
             if (m_data->discoverOngoing)
             {
-                for (const mab::canId_t& id :
-                     mab::MD::discoverMDs(candle, min, min + DISCOVER_STEP))
+                for (mab::canId_t id = min; id < min + DISCOVER_STEP && id <= MAX_VALID_ID; id++)
                 {
-                    if (findMD(id) != nullptr)
+                    std::unique_ptr<mab::MD> md = std::make_unique<mab::MD>(id, candle);
+
+                    md->setLogLevel(Logger::LogLevel_E::SILENT);
+
+                    if (md->init() != mab::MD::Error_t::OK)
                         continue;
 
-                    mds.push_back(std::make_unique<mab::MD>(id, candle));
+                    md->setLogLevel(Logger::LogLevel_E::ERROR_);
+
+                    mds.push_back(std::move(md));
                     mdListChanged = true;
                 }
 
@@ -1611,6 +1615,14 @@ void HardwareThread::candleLoop(std::atomic<bool>& isRunning)
                 lastStatusTime = statusNow;
             }
         }
+
+        if (candle == nullptr)
+        {
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            nextExecTime = std::chrono::steady_clock::now();
+            continue;
+        }
+
         nextExecTime += dt;
 
         std::chrono::time_point<std::chrono::steady_clock> now = std::chrono::steady_clock::now();

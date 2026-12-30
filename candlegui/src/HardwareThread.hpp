@@ -36,6 +36,7 @@ class HardwareThread
     mab::canId_t       min                 = 0;
 
     // Timers
+    const std::chrono::microseconds            dt = std::chrono::microseconds(1000);
     static constexpr std::chrono::milliseconds STATUS_PERIOD{100};
     static constexpr std::chrono::milliseconds SLOW_PERIOD{100};
     long                                       MD_TIMEOUT = 4000;
@@ -44,8 +45,9 @@ class HardwareThread
     std::chrono::steady_clock::time_point      moveToPositionStartTime;
     std::chrono::steady_clock::time_point      monitorStartTime = std::chrono::steady_clock::now();
     std::chrono::steady_clock::time_point      lastSlowTime{};
-    inline static std::map<mab::canId_t, std::chrono::time_point<std::chrono::steady_clock>>
-          errorStartTimes;
+
+    std::map<mab::canId_t, std::chrono::time_point<std::chrono::steady_clock>> errorStartTimes;
+
     int   timeoutCounter = 0;
     float beginStepTime  = 0.025f;
 
