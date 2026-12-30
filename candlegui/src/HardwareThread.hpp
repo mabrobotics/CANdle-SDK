@@ -27,6 +27,8 @@ class HardwareThread
     mab::canId_t  chosenID;
     std::string   selectedCandleSerial;
 
+    void disconnectCandle();
+
     // ID config
     const mab::canId_t MAX_VALID_ID        = 0x7FF;
     const int          MAX_CONNECT_RETRIES = 100;

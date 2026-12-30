@@ -12,6 +12,30 @@ HardwareThread::HardwareThread(std::shared_ptr<commonMemory_S> commonMemory) : m
 {
 }
 
+void HardwareThread::disconnectCandle()
+{
+    std::lock_guard<std::mutex> lock(m_data->mtx);
+    m_data->testStarted     = false;
+    m_data->testOngoing     = false;
+    m_data->candleAvailable = false;
+    stopScript();
+    addedMdsInBlockScript.clear();
+    mds.clear();
+    mdStatusLocal.clear();
+    m_data->mdStatus.clear();
+    m_data->devicePlotsCount.store(0, std::memory_order_release);
+    m_data->discoverOngoing = false;
+    m_data->selectedMD      = false;
+
+    timeoutCounter = 0;
+
+    m_data->errorMessage            = "CANdle Disconnected";
+    m_data->errorConnectionOccurred = true;
+
+    mab::detachCandle(candle);
+    candle = nullptr;
+}
+
 /*
 
 Status check
@@ -982,6 +1006,13 @@ void HardwareThread::candleLoop(std::atomic<bool>& isRunning)
 
         if (selectedCandle)
         {
+            if (candle != nullptr)
+            {
+                for (auto& md : mds)
+                    md->disable();
+                disconnectCandle();
+            }
+
             {
                 std::lock_guard<std::mutex> lock(m_data->mtx);
                 m_data->errorMessage            = "CANdle Disconnected";
@@ -1025,13 +1056,12 @@ void HardwareThread::candleLoop(std::atomic<bool>& isRunning)
                     {
                         m_data->candleAvailable = true;
                         m_data->updatedVersion  = true;
-                    }
-                    m_data->candleDatarate = candleDatarate;
-                    {
+
                         std::lock_guard<std::mutex> lock(m_data->mtx);
                         m_data->errorMessage            = "CANdle Connected";
                         m_data->errorConnectionOccurred = false;
                     }
+                    m_data->candleDatarate = candleDatarate;
                 }
             }
         }
@@ -1047,47 +1077,20 @@ void HardwareThread::candleLoop(std::atomic<bool>& isRunning)
                 timeoutCounter += 1;
             }
 
+            if (errMsg == mab::candleTypes::Error_t::OK)
+                timeoutCounter = 0;
+
             if (errMsg == mab::candleTypes::Error_t::DEVICE_NOT_CONNECTED || timeoutCounter > 5)
             {
-                std::lock_guard<std::mutex> lock(m_data->mtx);
-                m_data->testStarted     = false;
-                m_data->testOngoing     = false;
-                m_data->candleAvailable = false;
-                stopScript();
-                addedMdsInBlockScript.clear();
-                mds.clear();
-                mdStatusLocal.clear();
-                m_data->mdStatus.clear();
-                m_data->devicePlotsCount.store(0, std::memory_order_release);
+                disconnectCandle();
                 buttonDiscoverMdPressed = false;
-                m_data->discoverOngoing = false;
-                m_data->selectedMD      = false;
-
-                mab::detachCandle(candle);
-                candle = nullptr;
             }
             else if (errMsg == mab::candleTypes::Error_t::NOT_SUPPORTED)
             {
-                std::lock_guard<std::mutex> lock(m_data->mtx);
-                m_data->testStarted     = false;
-                m_data->testOngoing     = false;
-                m_data->candleAvailable = false;
-                m_data->updatedVersion  = false;
-                stopScript();
-                addedMdsInBlockScript.clear();
-                mds.clear();
-                mdStatusLocal.clear();
-                m_data->mdStatus.clear();
-                m_data->devicePlotsCount.store(0, std::memory_order_release);
+                disconnectCandle();
                 buttonDiscoverMdPressed = false;
-                m_data->discoverOngoing = false;
-                m_data->selectedMD      = false;
-
-                mab::detachCandle(candle);
-                candle = nullptr;
+                m_data->updatedVersion  = false;
             }
-            else
-                timeoutCounter = 0;
         }
 
         if (estopPressed && !previousEstopPressed)
@@ -1185,6 +1188,7 @@ void HardwareThread::candleLoop(std::atomic<bool>& isRunning)
                             {
                                 mab::canId_t removeID = md.m_canId;
                                 stopScript();
+                                addedMdsInBlockScript.clear();
                                 it = mds.erase(it);
 
                                 m_data->selectedMD = false;
@@ -1627,5 +1631,12 @@ void HardwareThread::candleLoop(std::atomic<bool>& isRunning)
         }
         else
             nextExecTime = std::chrono::steady_clock::now();
+    }
+
+    if (candle != nullptr)
+    {
+        for (auto& md : mds)
+            md->disable();
+        disconnectCandle();
     }
 }
