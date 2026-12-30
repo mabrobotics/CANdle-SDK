@@ -15,6 +15,12 @@ class BusActuatorMenu
                     ImGuiIO&                        io);
 
     void drawBusActuatorMenu();
+    void discoverCandles();
+
+    void setData(std::shared_ptr<commonMemory_S> data)
+    {
+        m_data = data;
+    }
 
   private:
     enum class ActionType_E
@@ -29,7 +35,6 @@ class BusActuatorMenu
     std::shared_ptr<globalMemory_S> m_global;
     ImGuiIO&                        m_io;
 
-    std::string chosenCandleName = "None";
     std::string defaultGroupName = "Select MD Group";
     std::string chosenGroupName  = defaultGroupName;
 
@@ -65,6 +70,7 @@ class BusActuatorMenu
 
     // Draw Buttons
     void drawScanBusButton();
+    void drawDiscoverMDsButton();
     void drawGroupButtons();
     void drawAddGroupButton();
 

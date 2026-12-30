@@ -126,11 +126,6 @@ int main(int argc, char** argv)
 
     GraphicInterface interface(m_common, m_global, io);
 
-    // Initialization of candlehardware thread
-    HardwareThread hardwareCandle(m_common, m_global, 0);
-    hardwareCandle.init();
-    std::thread hardware(&HardwareThread::candleLoop, &hardwareCandle, std::ref(isRunning));
-
     // Initialization of recorder
     Recorder    recorder(m_global);
     std::thread recordThread(&Recorder::recordLoop, &recorder, std::ref(isRunning));
@@ -141,9 +136,9 @@ int main(int argc, char** argv)
     interface.loop();
 
     // Cleanup
+    interface.closeCandles();
     interface.close();
     isRunning = false;
-    hardware.join();
     recordThread.join();
 
     ImPlot::DestroyContext();

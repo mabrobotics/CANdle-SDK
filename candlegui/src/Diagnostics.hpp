@@ -13,6 +13,11 @@ class Diagnostics
 
     void drawDiagnosticsMenu();
 
+    void setData(std::shared_ptr<commonMemory_S> data)
+    {
+        m_data = data;
+    }
+
   private:
     std::shared_ptr<commonMemory_S> m_data;
     std::shared_ptr<globalMemory_S> m_global;

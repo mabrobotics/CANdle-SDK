@@ -231,6 +231,10 @@ struct globalMemory_S
     int                                   autoRecordCount = 0;
     bool                                  startedByTest   = false;
 
+    std::vector<std::string> candleSerials;
+    std::mutex               usbMtx;
+    std::string              serialToOpen;
+
     std::shared_ptr<LogBuffer> loggerCli = std::make_shared<LogBuffer>();
 };
 
@@ -342,7 +346,6 @@ struct commonMemory_S
     std::atomic<mab::MdMode_E> currentMode{mab::MdMode_E::IDLE};
     std::vector<MDStatus_S>    mdStatus;
     std::vector<MDGroup_S>     MDGroups;
-    std::vector<std::string>   candleSerials;
     std::string                chosenSerial               = "";
     mab::canId_t               chosenID                   = 0;
     mab::canId_t               selectedMDForDiagnosticsID = 0;
@@ -363,7 +366,6 @@ struct commonMemory_S
     std::atomic<bool> instructionStopped{false};
 
     std::atomic<bool> buttonDiscoverMdPressed{false};
-    std::atomic<bool> buttonDiscoverCandlePressed{false};
     std::atomic<bool> buttonSelectMdPressed{false};
     std::atomic<bool> buttonSelectMDForDiagnosticsPressed{false};
     std::atomic<bool> buttonManualTestPressed{false};

@@ -45,6 +45,16 @@ void BusActuatorMenu::drawBusActuatorMenu()
     }
 }
 
+void BusActuatorMenu::discoverCandles()
+{
+    std::lock_guard<std::mutex> usbLock(m_global->usbMtx);
+    std::vector<std::string>&   list = m_global->candleSerials;
+    for (const std::string& serial :
+         mab::USB::listSerials(mab::Candle::CANDLE_VID, mab::Candle::CANDLE_PID))
+        if (std::find(list.begin(), list.end(), serial) == list.end())
+            list.push_back(serial);
+}
+
 /*
 
     Bus & Actuators draw functions
@@ -97,6 +107,8 @@ void BusActuatorMenu::drawCANdleInfoMenu()
             ImGui::EndDisabled();
         }
         ImGui::EndChild();
+
+        drawDiscoverMDsButton();
     }
     ImGui::EndChild();
     GuiStyle::endChildOuterStyle();
@@ -411,31 +423,56 @@ Draw buttons
 
 void BusActuatorMenu::drawScanBusButton()
 {
-    std::string label = "";
+    std::string label = "Scan Bus";
 
     if (m_data->discoverOngoing)
     {
         ImGui::BeginDisabled();
-        double  time       = ImGui::GetTime();
-        uint8_t dotCounter = (uint8_t)(time * 2.5) % 4;
-
-        label = "Scanning" + std::string("...").substr(0, dotCounter);
-    }
-    else
-    {
-        label = "Scan Bus";
     }
 
     GuiStyle::buttonStyle();
     if (ImGui::Button(label.c_str(), candleInfoButtonWidth))
     {
-        m_data->buttonDiscoverCandlePressed = true;
+        discoverCandles();
     }
     GuiStyle::endButtonStyle();
     if (m_data->discoverOngoing)
     {
         ImGui::EndDisabled();
     }
+}
+
+void BusActuatorMenu::drawDiscoverMDsButton()
+{
+    const bool discoverOngoing = m_data->discoverOngoing;
+    const bool candleAvailable = m_data->candleAvailable;
+
+    ImGui::BeginDisabled(discoverOngoing || !candleAvailable);
+
+    std::string chosenIDname = "";
+
+    if (discoverOngoing)
+    {
+        double  time       = ImGui::GetTime();
+        uint8_t dotCounter = (uint8_t)(time * 2.5) % 4;
+
+        chosenIDname = "Discover ongoing" + std::string("...").substr(0, dotCounter);
+    }
+    else
+    {
+        chosenIDname = "Discover MD";
+    }
+
+    GuiStyle::buttonStyle();
+    ImGui::SetCursorPosX(GuiStyle::leftMenuPadding);
+    if (ImGui::Button(chosenIDname.c_str(),
+                      ImVec2(GuiStyle::leftMenuWideButtonWidth, GuiStyle::largeButtonHeight)))
+    {
+        m_data->buttonDiscoverMdPressed = true;
+    }
+    GuiStyle::endButtonStyle();
+
+    ImGui::EndDisabled();
 }
 
 void BusActuatorMenu::drawGroupButtons()
@@ -496,23 +533,17 @@ Draw Combo
 
 void BusActuatorMenu::drawSelectCandleCombo()
 {
+    const char* chosenCandleName = m_data->candleAvailable ? m_data->chosenSerial.c_str() : "None";
+
     GuiStyle::comboStyle(nullptr);
     ImGui::SetNextItemWidth(-FLT_MIN);
-    if (ImGui::BeginCombo("##Candle Select", chosenCandleName.c_str()))
+    if (ImGui::BeginCombo("##Candle Select", chosenCandleName))
     {
-        if (ImGui::Selectable("None"))
-        {
-            chosenCandleName       = "None";
-            m_data->selectedCandle = false;
-        }
-
-        for (std::string serial : m_data->candleSerials)
+        for (std::string serial : m_global->candleSerials)
         {
             if (ImGui::Selectable(serial.c_str()))
             {
-                chosenCandleName       = serial;
-                m_data->chosenSerial   = serial;
-                m_data->selectedCandle = true;
+                m_global->serialToOpen = serial;
             }
         }
 

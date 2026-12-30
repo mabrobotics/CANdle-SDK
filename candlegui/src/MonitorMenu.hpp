@@ -21,6 +21,11 @@ class MonitorMenu
     // Record timer
     std::chrono::steady_clock::time_point recordTimeStart;
 
+    void setData(std::shared_ptr<commonMemory_S> data)
+    {
+        m_data = data;
+    }
+
   private:
     std::shared_ptr<commonMemory_S> m_data;
     std::shared_ptr<globalMemory_S> m_global;

@@ -1,7 +1,11 @@
 #include "GUI.hpp"
+#include <memory>
 #include <mutex>
+#include <thread>
 #include "BusActuatorsMenu.hpp"
+#include "CandleDevice.hpp"
 #include "GuiStyle.hpp"
+#include "HardwareThread.hpp"
 #include "commonMemory.hpp"
 #include "imgui.h"
 #include "mab_types.hpp"
@@ -17,6 +21,7 @@ GraphicInterface::GraphicInterface(std::shared_ptr<commonMemory_S> commonMemory,
       m_busActuatorWindow(commonMemory, globalMemory, io),
       m_diagnosticsWindow(commonMemory, globalMemory, io)
 {
+    addCandle(commonMemory);
 }
 
 void GraphicInterface::init()
@@ -69,6 +74,17 @@ void GraphicInterface::init()
     ImGui_ImplOpenGL3_Init(glsl_version);
 
     m_monitorWindow.refreshRecordingList();
+
+    if (m_data->busType == commonMemory_S::busType_E::SPI)
+    {
+        m_data->selectedCandle = true;
+    }
+    else
+    {
+        m_busActuatorWindow.discoverCandles();
+        if (m_global->candleSerials.size() == 1)
+            m_global->serialToOpen = m_global->candleSerials[0];
+    }
 }
 
 void GraphicInterface::close()
@@ -83,11 +99,27 @@ void GraphicInterface::close()
     }
 }
 
+void GraphicInterface::closeCandles()
+{
+    for (auto& device : candles)
+        device->running = false;
+    for (auto& device : candles)
+        device->thread.join();
+    candles.clear();
+}
+
 void GraphicInterface::loop()
 {
     while (!glfwWindowShouldClose(m_window))
     {
         glfwPollEvents();
+
+        if (!m_global->serialToOpen.empty())
+        {
+            openCandle(m_global->serialToOpen);
+            m_global->serialToOpen.clear();
+        }
+
         if (glfwGetWindowAttrib(m_window, GLFW_ICONIFIED) != 0)
         {
             ImGui_ImplGlfw_Sleep(10);
@@ -1091,11 +1123,15 @@ void GraphicInterface::drawTestEndButton()
 
 void GraphicInterface::drawDiscoverMDButton()
 {
+    const bool discoverOngoing = m_data->discoverOngoing;
+    const bool candleAvailable = m_data->candleAvailable;
+
+    ImGui::BeginDisabled(discoverOngoing || !candleAvailable);
+
     std::string chosenIDname = "";
 
-    if (m_data->discoverOngoing)
+    if (discoverOngoing)
     {
-        ImGui::BeginDisabled();
         double  time       = ImGui::GetTime();
         uint8_t dotCounter = (uint8_t)(time * 2.5) % 4;
 
@@ -1115,9 +1151,14 @@ void GraphicInterface::drawDiscoverMDButton()
     }
     GuiStyle::endButtonStyle();
 
-    if (m_data->discoverOngoing)
+    ImGui::EndDisabled();
+
+    if (!candleAvailable)
     {
-        ImGui::EndDisabled();
+        ImGui::SameLine();
+        GuiStyle::drawHelper(
+            "No CANdle selected.\n"
+            "Go to Bus & Actuators, press Scan Bus and select your CANdle.");
     }
 }
 
@@ -1143,6 +1184,8 @@ void GraphicInterface::drawSelectMDButton()
     }
     else if (!selectedMD)
         chosenIDstr = "Select Your MD";
+    else
+        chosenIDstr = "MD" + std::to_string(chosenID);
 
     GuiStyle::comboStyle("MD Select");
     ImGui::SetCursorPosX(GuiStyle::leftMenuPadding);
@@ -2612,4 +2655,50 @@ void GraphicInterface::drawSplitterLine(bool horizontal)
         float x = std::floor((min.x + max.x) * 0.5f);
         ImGui::GetWindowDrawList()->AddLine(ImVec2(x, min.y), ImVec2(x, max.y), color);
     }
+}
+
+void GraphicInterface::addCandle(std::shared_ptr<commonMemory_S> data)
+{
+    std::unique_ptr<CandleDevice_S> device = std::make_unique<CandleDevice_S>();
+
+    device->index    = nextCandleIndex++;
+    device->data     = data;
+    device->hardware = std::make_unique<HardwareThread>(data, m_global, device->index);
+    device->hardware->init();
+    device->thread =
+        std::thread(&HardwareThread::candleLoop, device->hardware.get(), std::ref(device->running));
+
+    candles.push_back(std::move(device));
+}
+
+void GraphicInterface::setActiveCandle(int i)
+{
+    m_data = candles[i]->data;
+    m_monitorWindow.setData(m_data);
+    m_testScriptWindow.setData(m_data);
+    m_busActuatorWindow.setData(m_data);
+    m_diagnosticsWindow.setData(m_data);
+}
+
+void GraphicInterface::openCandle(const std::string& serial)
+{
+    for (int i = 0; i < (int)candles.size(); i++)
+    {
+        commonMemory_S& data = *candles[i]->data;
+        if (data.chosenSerial != serial && !data.chosenSerial.empty())
+            continue;
+
+        data.chosenSerial = serial;
+        if (!data.candleAvailable)
+            data.selectedCandle = true;
+        setActiveCandle(i);
+        return;
+    }
+
+    auto data            = std::make_shared<commonMemory_S>();
+    data->busType        = m_data->busType;
+    data->chosenSerial   = serial;
+    data->selectedCandle = true;
+    addCandle(data);
+    setActiveCandle((int)candles.size() - 1);
 }

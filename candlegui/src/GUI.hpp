@@ -8,6 +8,7 @@
 
 #include <filesystem>
 #include "commonMemory.hpp"
+#include "CandleDevice.hpp"
 #include "MonitorMenu.hpp"
 #include "TestScript.hpp"
 #include "BusActuatorsMenu.hpp"
@@ -22,6 +23,7 @@ class GraphicInterface
 
     void init();
     void close();
+    void closeCandles();
     void loop();
 
   private:
@@ -39,7 +41,10 @@ class GraphicInterface
     std::shared_ptr<globalMemory_S> m_global;
     ImGuiIO&                        m_io;
 
-    GLFWwindow* m_window = nullptr;
+    GLFWwindow*                                  m_window = nullptr;
+    std::vector<std::unique_ptr<CandleDevice_S>> candles;
+
+    uint8_t nextCandleIndex = 0;
 
     MonitorMenu     m_monitorWindow;
     TestScript      m_testScriptWindow;
@@ -211,4 +216,7 @@ class GraphicInterface
 
     // Helpers
     void drawSplitterLine(bool horizontal);
+    void addCandle(std::shared_ptr<commonMemory_S> data);
+    void setActiveCandle(int i);
+    void openCandle(const std::string& serial);
 };
