@@ -5,8 +5,10 @@
 #include "imgui.h"
 #include "mab_types.hpp"
 
-Diagnostics::Diagnostics(std::shared_ptr<commonMemory_S> commonMemory, ImGuiIO& io)
-    : m_data(commonMemory), m_io(io)
+Diagnostics::Diagnostics(std::shared_ptr<commonMemory_S> commonMemory,
+                         std::shared_ptr<globalMemory_S> globalMemory,
+                         ImGuiIO&                        io)
+    : m_data(commonMemory), m_global(globalMemory), m_io(io)
 {
 }
 
@@ -222,7 +224,7 @@ void Diagnostics::drawSelectMDButton()
 {
     bool testOngoing        = m_data->testOngoing;
     bool noMDs              = m_data->mdStatus.empty();
-    bool buttonEstopPressed = m_data->estopButtonPressed;
+    bool buttonEstopPressed = m_global->estopButtonPressed;
     bool disabled           = noMDs || testOngoing || buttonEstopPressed;
 
     if (testOngoing)

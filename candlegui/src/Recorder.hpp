@@ -15,14 +15,14 @@ struct RecordHeader_S
 class Recorder
 {
   public:
-    Recorder(std::shared_ptr<commonMemory_S> data) : m_data(data)
+    Recorder(std::shared_ptr<globalMemory_S> globalMemory) : m_global(globalMemory)
     {
     }
     void recordLoop(std::atomic<bool>& isRunning);
 
   private:
     FILE*                           openNewRecording();
-    std::shared_ptr<commonMemory_S> m_data;
+    std::shared_ptr<globalMemory_S> m_global;
 };
 
 bool exportToCsv(const std::string& binPath, const std::string& csvPath);

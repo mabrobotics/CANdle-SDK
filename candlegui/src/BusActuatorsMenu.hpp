@@ -10,7 +10,9 @@
 class BusActuatorMenu
 {
   public:
-    BusActuatorMenu(std::shared_ptr<commonMemory_S> commonMemory, ImGuiIO& io);
+    BusActuatorMenu(std::shared_ptr<commonMemory_S> commonMemory,
+                    std::shared_ptr<globalMemory_S> globalMemory,
+                    ImGuiIO&                        io);
 
     void drawBusActuatorMenu();
 
@@ -24,6 +26,7 @@ class BusActuatorMenu
     ActionType_E chosenAction = ActionType_E::NONE;
 
     std::shared_ptr<commonMemory_S> m_data;
+    std::shared_ptr<globalMemory_S> m_global;
     ImGuiIO&                        m_io;
 
     std::string chosenCandleName = "None";

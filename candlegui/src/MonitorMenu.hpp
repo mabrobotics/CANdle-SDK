@@ -6,11 +6,14 @@
 
 #include "commonMemory.hpp"
 #include <filesystem>
+#include <memory>
 
 class MonitorMenu
 {
   public:
-    MonitorMenu(std::shared_ptr<commonMemory_S> commonMemory, ImGuiIO& io);
+    MonitorMenu(std::shared_ptr<commonMemory_S> commonMemory,
+                std::shared_ptr<globalMemory_S> globalMemory,
+                ImGuiIO&                        io);
 
     void drawMonitorMenu();
     void refreshRecordingList();
@@ -20,6 +23,7 @@ class MonitorMenu
 
   private:
     std::shared_ptr<commonMemory_S> m_data;
+    std::shared_ptr<globalMemory_S> m_global;
     ImGuiIO&                        m_io;
 
     std::vector<MDStatus_S> MonitorMenuMDStatus;

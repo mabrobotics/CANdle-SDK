@@ -8,8 +8,10 @@
 #include "imgui.h"
 #include "mab_types.hpp"
 
-TestScript::TestScript(std::shared_ptr<commonMemory_S> commonMemory, ImGuiIO& io)
-    : m_data(commonMemory), m_io(io)
+TestScript::TestScript(std::shared_ptr<commonMemory_S> commonMemory,
+                       std::shared_ptr<globalMemory_S> globalMemory,
+                       ImGuiIO&                        io)
+    : m_data(commonMemory), m_global(globalMemory), m_io(io)
 {
 }
 
@@ -98,8 +100,8 @@ void TestScript::drawMainScriptMenu()
         bool testOngoing        = m_data->testOngoing;
         bool instructionStarted = m_data->instructionOngoing;
         bool discoverOngoing    = m_data->discoverOngoing;
-        bool buttonEstopPressed = m_data->estopButtonPressed;
-        bool recording          = m_data->recordDuringScriptTest.load();
+        bool buttonEstopPressed = m_global->estopButtonPressed;
+        bool recording          = m_global->recordDuringScriptTest.load();
         bool disabled = testOngoing || instructionStarted || discoverOngoing || buttonEstopPressed;
         bool clickedOnBlock = false;
         int  moveFrom = -1, moveTo = -1, insertType = -1, insertAt = -1;
@@ -133,7 +135,7 @@ void TestScript::drawMainScriptMenu()
         ImGui::SetCursorPosY(ImGui::GetCursorPosY() +
                              (GuiStyle::mediumButtonHeight - ImGui::GetFrameHeight()) * 0.5f);
         if (ImGui::Checkbox("##Enable recording", &recording))
-            m_data->recordDuringScriptTest.store(recording);
+            m_global->recordDuringScriptTest.store(recording);
         GuiStyle::endCheckboxStyle();
 
         ImGui::SameLine();

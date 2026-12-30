@@ -10,13 +10,15 @@
 class HardwareThread
 {
   public:
-    HardwareThread(std::shared_ptr<commonMemory_S> commonMemory);
+    HardwareThread(std::shared_ptr<commonMemory_S> commonMemory,
+                   std::shared_ptr<globalMemory_S> globalMemory);
 
     void init();
     void candleLoop(std::atomic<bool>& isRunning);
 
   private:
     std::shared_ptr<commonMemory_S> m_data;
+    std::shared_ptr<globalMemory_S> m_global;
 
     mab::Candle*                          candle = nullptr;
     std::vector<std::unique_ptr<mab::MD>> mds;

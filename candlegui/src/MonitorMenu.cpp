@@ -10,8 +10,10 @@
 #include <filesystem>
 #include "Recorder.hpp"
 
-MonitorMenu::MonitorMenu(std::shared_ptr<commonMemory_S> commonMemory, ImGuiIO& io)
-    : m_data(commonMemory), m_io(io)
+MonitorMenu::MonitorMenu(std::shared_ptr<commonMemory_S> commonMemory,
+                         std::shared_ptr<globalMemory_S> globalMemory,
+                         ImGuiIO&                        io)
+    : m_data(commonMemory), m_global(globalMemory), m_io(io)
 {
     exportDir = defaultExportDir();
 }
@@ -309,9 +311,8 @@ void MonitorMenu::drawLiveValuesMenu()
 
 void MonitorMenu::drawRecordDataMenu()
 {
-    bool availableToRecord  = m_data->mdStatus.empty();
-    bool buttonEstopPressed = m_data->estopButtonPressed;
-    bool disabled           = availableToRecord || buttonEstopPressed;
+    bool recording = m_global->recording;
+    bool disabled  = !recording && (MonitorMenuMDStatus.empty() || m_global->estopButtonPressed);
 
     GuiStyle::childOuterStyle();
     if (ImGui::BeginChild("##Record Data Menu",
@@ -350,7 +351,7 @@ void MonitorMenu::drawLogCliMenu()
         if (GuiStyle::buttonResize("##ResizeLog"))
             openBiggerScreenCLI = !openBiggerScreenCLI;
 
-        LogBuffer& log = *m_data->loggerCli;
+        LogBuffer& log = *m_global->loggerCli;
 
         GuiStyle::buttonStyle();
         if (ImGui::Button("Clear"))
@@ -392,7 +393,7 @@ void MonitorMenu::drawLogCliMenu()
 
 void MonitorMenu::drawRecordingButtons()
 {
-    bool recording = m_data->recording.load();
+    bool recording = m_global->recording.load();
 
     ImVec2 tableSize = ImVec2(-FLT_MIN, GuiStyle::mediumButtonHeight);
 
@@ -401,7 +402,7 @@ void MonitorMenu::drawRecordingButtons()
             recording ? "Stop recording###RecordButton" : "Start recording###RecordButton",
             tableSize))
     {
-        m_data->recording.store(!recording);
+        m_global->recording.store(!recording);
     }
     GuiStyle::endButtonImportantStyle();
 
@@ -410,7 +411,7 @@ void MonitorMenu::drawRecordingButtons()
 
     int seconds = static_cast<int>(
         std::chrono::duration<double>(std::chrono::steady_clock::now() - recordTimeStart).count());
-    double megabytes = m_data->recSamplesWritten.load() * sizeof(RecordSample_S) / 1e6;
+    double megabytes = m_global->recSamplesWritten.load() * sizeof(RecordSample_S) / 1e6;
 
     ImGui::BeginGroup();
     ImGui::Text("Time");
@@ -840,12 +841,12 @@ void MonitorMenu::plotHelper()
 
 void MonitorMenu::updateRecordingState()
 {
-    const bool recording = m_data->recording.load();
+    const bool recording = m_global->recording.load();
 
     if (recording && !guiWasRecording)
     {
-        recordTimeStart           = std::chrono::steady_clock::now();
-        m_data->recSamplesWritten = 0;
+        recordTimeStart             = std::chrono::steady_clock::now();
+        m_global->recSamplesWritten = 0;
     }
     if (!recording && guiWasRecording)
     {

@@ -7,12 +7,15 @@
 class Diagnostics
 {
   public:
-    Diagnostics(std::shared_ptr<commonMemory_S> commonMemory, ImGuiIO& io);
+    Diagnostics(std::shared_ptr<commonMemory_S> commonMemory,
+                std::shared_ptr<globalMemory_S> globalMemory,
+                ImGuiIO&                        io);
 
     void drawDiagnosticsMenu();
 
   private:
     std::shared_ptr<commonMemory_S> m_data;
+    std::shared_ptr<globalMemory_S> m_global;
     ImGuiIO&                        m_io;
 
     // Dimensions

@@ -3,8 +3,10 @@
 #include "commonMemory.hpp"
 #include "imgui.h"
 
-BusActuatorMenu::BusActuatorMenu(std::shared_ptr<commonMemory_S> commonMemory, ImGuiIO& io)
-    : m_data(commonMemory), m_io(io)
+BusActuatorMenu::BusActuatorMenu(std::shared_ptr<commonMemory_S> commonMemory,
+                                 std::shared_ptr<globalMemory_S> globalMemory,
+                                 ImGuiIO&                        io)
+    : m_data(commonMemory), m_global(globalMemory), m_io(io)
 {
 }
 
@@ -58,8 +60,8 @@ void BusActuatorMenu::drawCANdleInfoMenu()
                           GuiStyle::flagsBackMenu))
     {
         bool testOngoing        = m_data->testOngoing;
-        bool buttonEstopPressed = m_data->estopButtonPressed;
         bool discoverOngoing    = m_data->discoverOngoing;
+        bool buttonEstopPressed = m_global->estopButtonPressed;
         bool disabled           = testOngoing || buttonEstopPressed || discoverOngoing;
 
         ImGui::PushFont(nullptr, GuiStyle::headerFontSize);

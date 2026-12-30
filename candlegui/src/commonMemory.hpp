@@ -215,6 +215,20 @@ struct ErrorsInfo_S
     StatusInfo_S config;
 };
 
+struct globalMemory_S
+{
+    std::atomic<bool> estopButtonPressed{false};
+
+    std::atomic<bool>           recording{false};
+    std::atomic<bool>           recordDuringTest{false};
+    std::atomic<bool>           recordDuringScriptTest{false};
+    std::atomic<uint64_t>       recSamplesWritten{0};
+    std::mutex                  recMtx;
+    std::vector<RecordSample_S> recPending;
+
+    std::shared_ptr<LogBuffer> loggerCli = std::make_shared<LogBuffer>();
+};
+
 struct commonMemory_S
 {
     enum class busType_E
@@ -256,12 +270,6 @@ struct commonMemory_S
                 return "-";
         }
     }
-
-    std::atomic<bool>           recording{false};
-    std::atomic<bool>           recordDuringTest{false};
-    std::atomic<bool>           recordDuringScriptTest{false};
-    std::atomic<uint64_t>       recSamplesWritten{0};
-    std::vector<RecordSample_S> recPending;
 
     std::atomic<int> actual_thread_hz{0};
     std::mutex       mtx;
@@ -339,9 +347,6 @@ struct commonMemory_S
     Diagnostics_S diagnostics_S;
     ErrorsInfo_S  errorInfo_s;
 
-    // Logging CLI
-    std::shared_ptr<LogBuffer> loggerCli = std::make_shared<LogBuffer>();
-
     // Task handling
     Task_S scriptTasks[Task_S::MAX_TASKS];
     int    scriptTaskCounter;
@@ -361,7 +366,6 @@ struct commonMemory_S
     std::atomic<bool> buttonClearErrorsPressed{false};
     std::atomic<bool> buttonClearErrorsDiagnosedPressed{false};
     std::atomic<bool> buttonSavePressed{false};
-    std::atomic<bool> estopButtonPressed{false};
 
     std::atomic<bool> updateParametersTest{false};
     std::atomic<bool> selectedMD{false};

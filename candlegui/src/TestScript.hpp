@@ -1,4 +1,5 @@
 #pragma once
+#include <memory>
 #include <string>
 #include <vector>
 #include "GuiStyle.hpp"
@@ -10,12 +11,15 @@
 class TestScript
 {
   public:
-    TestScript(std::shared_ptr<commonMemory_S> commonMemory, ImGuiIO& io);
+    TestScript(std::shared_ptr<commonMemory_S> commonMemory,
+               std::shared_ptr<globalMemory_S> globalMemory,
+               ImGuiIO&                        io);
 
     void drawTestScriptMenu();
 
   private:
     std::shared_ptr<commonMemory_S> m_data;
+    std::shared_ptr<globalMemory_S> m_global;
     ImGuiIO&                        m_io;
 
     // Blocks

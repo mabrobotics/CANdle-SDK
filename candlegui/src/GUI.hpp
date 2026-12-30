@@ -16,7 +16,9 @@
 class GraphicInterface
 {
   public:
-    GraphicInterface(std::shared_ptr<commonMemory_S> commonMemory, ImGuiIO& io);
+    GraphicInterface(std::shared_ptr<commonMemory_S> commonMemory,
+                     std::shared_ptr<globalMemory_S> globalMemory,
+                     ImGuiIO&                        io);
 
     void init();
     void close();
@@ -34,6 +36,7 @@ class GraphicInterface
     SelectedPage_E currentPage = TUNING;
 
     std::shared_ptr<commonMemory_S> m_data;
+    std::shared_ptr<globalMemory_S> m_global;
     ImGuiIO&                        m_io;
 
     GLFWwindow* m_window = nullptr;

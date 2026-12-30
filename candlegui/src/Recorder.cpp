@@ -13,19 +13,19 @@ void Recorder::recordLoop(std::atomic<bool>& isRunning)
     {
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
-        const bool isRecording = m_data->recording.load();
+        const bool isRecording = m_global->recording.load();
         if (isRecording && file == nullptr)
             file = openNewRecording();
 
         {
-            std::lock_guard<std::mutex> lock(m_data->mtx);
-            batch.swap(m_data->recPending);
+            std::lock_guard<std::mutex> lock(m_global->recMtx);
+            batch.swap(m_global->recPending);
         }
 
         if (file != nullptr && !batch.empty())
         {
             fwrite(batch.data(), sizeof(RecordSample_S), batch.size(), file);
-            m_data->recSamplesWritten += batch.size();
+            m_global->recSamplesWritten += batch.size();
         }
         batch.clear();
 
@@ -43,8 +43,8 @@ void Recorder::recordLoop(std::atomic<bool>& isRunning)
     }
 
     {
-        std::lock_guard<std::mutex> lock(m_data->mtx);
-        batch.swap(m_data->recPending);
+        std::lock_guard<std::mutex> lock(m_global->recMtx);
+        batch.swap(m_global->recPending);
     }
 
     if (file != nullptr)
@@ -69,7 +69,7 @@ FILE* Recorder::openNewRecording()
     RecordHeader_S header = {{'M', 'D', 'R', 'C'}, sizeof(RecordSample_S), 0};
     fwrite(&header, sizeof(header), 1, file);
 
-    m_data->recSamplesWritten = 0;
+    m_global->recSamplesWritten = 0;
     return file;
 }
 

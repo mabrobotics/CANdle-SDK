@@ -2,16 +2,20 @@
 #include <mutex>
 #include "BusActuatorsMenu.hpp"
 #include "GuiStyle.hpp"
+#include "commonMemory.hpp"
 #include "imgui.h"
 #include "mab_types.hpp"
 
-GraphicInterface::GraphicInterface(std::shared_ptr<commonMemory_S> commonMemory, ImGuiIO& io)
+GraphicInterface::GraphicInterface(std::shared_ptr<commonMemory_S> commonMemory,
+                                   std::shared_ptr<globalMemory_S> globalMemory,
+                                   ImGuiIO&                        io)
     : m_data(commonMemory),
+      m_global(globalMemory),
       m_io(io),
-      m_monitorWindow(commonMemory, io),
-      m_testScriptWindow(commonMemory, io),
-      m_busActuatorWindow(commonMemory, io),
-      m_diagnosticsWindow(commonMemory, io)
+      m_monitorWindow(commonMemory, globalMemory, io),
+      m_testScriptWindow(commonMemory, globalMemory, io),
+      m_busActuatorWindow(commonMemory, globalMemory, io),
+      m_diagnosticsWindow(commonMemory, globalMemory, io)
 {
 }
 
@@ -473,7 +477,7 @@ void GraphicInterface::drawLeftMenuBar()
     if (ImGui::BeginChild("Left Menu", ImVec2(0, -spaceForTestMenu), ImGuiChildFlags_Borders))
     {
         bool testOngoing        = m_data->testOngoing;
-        bool buttonEstopPressed = m_data->estopButtonPressed;
+        bool buttonEstopPressed = m_global->estopButtonPressed;
         bool disabled           = testOngoing || buttonEstopPressed;
 
         ImGui::BeginDisabled(disabled);
@@ -846,7 +850,7 @@ void GraphicInterface::drawRecordingMenu()
     if (ImGui::BeginChild(
             "Record child", ImVec2(0, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeX))
     {
-        const bool isRecording = m_data->recording.load();
+        const bool isRecording = m_global->recording.load();
 
         float  radius = 5.0f;
         ImVec2 pos    = ImGui::GetCursorScreenPos();
@@ -877,7 +881,7 @@ void GraphicInterface::drawRecordingMenu()
                                                                m_monitorWindow.recordTimeStart)
                                      .count());
             const double megabytes =
-                m_data->recSamplesWritten.load() * sizeof(RecordSample_S) / 1e6;
+                m_global->recSamplesWritten.load() * sizeof(RecordSample_S) / 1e6;
 
             ImGui::Text("REC %02d:%02d:%02d", seconds / 3600, (seconds / 60) % 60, seconds % 60);
             ImGui::SameLine();
@@ -995,13 +999,13 @@ void GraphicInterface::drawDiagnosticsButton()
 
 void GraphicInterface::drawEStopButton()
 {
-    bool currentEstopState = m_data->estopButtonPressed;
+    bool currentEstopState = m_global->estopButtonPressed;
 
     GuiStyle::buttonEstopStyle(currentEstopState);
     if (ImGui::Button("E-Stop", ImVec2(GuiStyle::estopButtonWidth, GuiStyle::largeButtonHeight)))
     {
         std::lock_guard<std::mutex> lock(m_data->mtx);
-        m_data->estopButtonPressed = !currentEstopState;
+        m_global->estopButtonPressed = !currentEstopState;
     }
     GuiStyle::endButtonEstopStyle();
 }
@@ -1012,7 +1016,7 @@ void GraphicInterface::drawTestManualButton()
     mab::MdMode_E currentMode                = m_data->currentMode;
     bool          buttonAutomaticTestPressed = m_data->buttonAutomaticTestPressed;
     bool          buttonManualTestPressed    = m_data->buttonManualTestPressed;
-    bool          buttonEstopPressed         = m_data->estopButtonPressed;
+    bool          buttonEstopPressed         = m_global->estopButtonPressed;
     bool          disable = !selectedMode || currentMode == mab::MdMode_E::IDLE ||
                             buttonAutomaticTestPressed || buttonEstopPressed;
 
@@ -1059,7 +1063,7 @@ void GraphicInterface::drawTestEndButton()
     bool          testStarted             = m_data->testStarted;
     bool          selectedMode            = m_data->selectedMode;
     bool          buttonManualTestPressed = m_data->buttonManualTestPressed;
-    bool          buttonEstopStart        = m_data->estopButtonPressed;
+    bool          buttonEstopStart        = m_global->estopButtonPressed;
     bool          startCondition          = testStarted && !buttonManualTestPressed;
     bool disable = !selectedMode || currentMode == mab::MdMode_E::IDLE || buttonManualTestPressed ||
                    buttonEstopStart;
@@ -1475,11 +1479,11 @@ void GraphicInterface::drawCheckboxEnableRecording()
         ImGui::BeginDisabled();
     }
 
-    bool recording = m_data->recordDuringTest.load();
+    bool recording = m_global->recordDuringTest.load();
 
     GuiStyle::checkboxStyle();
     if (ImGui::Checkbox("##Enable recording", &recording))
-        m_data->recordDuringTest.store(recording);
+        m_global->recordDuringTest.store(recording);
     ImGui::SameLine();
     ImGui::Text("Record Test");
     GuiStyle::endCheckboxStyle();

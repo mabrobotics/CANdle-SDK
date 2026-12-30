@@ -51,6 +51,7 @@ int main(int argc, char** argv)
     }
 
     std::shared_ptr<commonMemory_S> m_common = std::make_shared<commonMemory_S>();
+    std::shared_ptr<globalMemory_S> m_global = std::make_shared<globalMemory_S>();
 
     if (busType == "usb")
     {
@@ -67,7 +68,7 @@ int main(int argc, char** argv)
         return 1;
     }
 
-    startLogCapture(m_common->loggerCli);
+    startLogCapture(m_global->loggerCli);
 
     glfwSetErrorCallback(glfw_error_callback);
     if (!glfwInit())
@@ -123,15 +124,15 @@ int main(int argc, char** argv)
 
     std::atomic<bool> isRunning{true};
 
-    GraphicInterface interface(m_common, io);
+    GraphicInterface interface(m_common, m_global, io);
 
     // Initialization of candlehardware thread
-    HardwareThread hardwareCandle(m_common);
+    HardwareThread hardwareCandle(m_common, m_global);
     hardwareCandle.init();
     std::thread hardware(&HardwareThread::candleLoop, &hardwareCandle, std::ref(isRunning));
 
     // Initialization of recorder
-    Recorder    recorder(m_common);
+    Recorder    recorder(m_global);
     std::thread recordThread(&Recorder::recordLoop, &recorder, std::ref(isRunning));
 
     interface.init();
