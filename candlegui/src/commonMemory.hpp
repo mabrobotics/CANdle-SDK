@@ -329,6 +329,8 @@ struct commonMemory_S
     std::atomic<mab::MdMode_E> currentMode{mab::MdMode_E::IDLE};
     std::vector<MDStatus_S>    mdStatus;
     std::vector<MDGroup_S>     MDGroups;
+    std::vector<std::string>   candleSerials;
+    std::string                chosenSerial               = "";
     mab::canId_t               chosenID                   = 0;
     mab::canId_t               selectedMDForDiagnosticsID = 0;
     mab::CANdleDatarate_E      candleDatarate;
@@ -364,6 +366,7 @@ struct commonMemory_S
     std::atomic<bool> updateParametersTest{false};
     std::atomic<bool> selectedMD{false};
     std::atomic<bool> selectedMode{false};
+    std::atomic<bool> selectedCandle{false};
     std::atomic<bool> testOngoing{false};
     std::atomic<bool> instructionOngoing{false};
     std::atomic<bool> candleAvailable{false};

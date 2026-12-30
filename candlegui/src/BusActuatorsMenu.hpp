@@ -26,6 +26,7 @@ class BusActuatorMenu
     std::shared_ptr<commonMemory_S> m_data;
     ImGuiIO&                        m_io;
 
+    std::string chosenCandleName = "None";
     std::string defaultGroupName = "Select MD Group";
     std::string chosenGroupName  = defaultGroupName;
 
@@ -63,6 +64,9 @@ class BusActuatorMenu
     void drawScanBusButton();
     void drawGroupButtons();
     void drawAddGroupButton();
+
+    // Draw Combo
+    void drawSelectCandleCombo();
 
     // Helper Functions
     const std::string getGroupName(mab::canId_t id);

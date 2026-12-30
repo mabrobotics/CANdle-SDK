@@ -125,61 +125,28 @@ void GraphicInterface::loop()
                 ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,
                                     ImVec2(GuiStyle::windowsPadding, GuiStyle::windowsPadding));
 
-                if (m_data->candleAvailable)
+                updatePlotData();
+
+                switch (currentPage)
                 {
-                    updatePlotData();
-
-                    switch (currentPage)
-                    {
-                        case SelectedPage_E::TUNING:
-                            drawTuningMenu();
-                            break;
-                        case SelectedPage_E::MONITOR:
-                            m_monitorWindow.drawMonitorMenu();
-                            break;
-                        case SelectedPage_E::TEST_SCRIPT:
-                            m_testScriptWindow.drawTestScriptMenu();
-                            break;
-                        case SelectedPage_E::BUS_INFO:
-                            m_busActuatorWindow.drawBusActuatorMenu();
-                            break;
-                        case SelectedPage_E::DIAGNOSTICS:
-                            m_diagnosticsWindow.drawDiagnosticsMenu();
-                            break;
-                        default:
-                            drawTuningMenu();
-                            break;
-                    }
-                }
-                else
-                {
-                    drawErrorPopup();
-
-                    ImGui::BeginDisabled();
-
-                    switch (currentPage)
-                    {
-                        case SelectedPage_E::TUNING:
-                            drawTuningMenu();
-                            break;
-                        case SelectedPage_E::MONITOR:
-                            m_monitorWindow.drawMonitorMenu();
-                            break;
-                        case SelectedPage_E::TEST_SCRIPT:
-                            m_testScriptWindow.drawTestScriptMenu();
-                            break;
-                        case SelectedPage_E::BUS_INFO:
-                            m_busActuatorWindow.drawBusActuatorMenu();
-                            break;
-                        case SelectedPage_E::DIAGNOSTICS:
-                            m_diagnosticsWindow.drawDiagnosticsMenu();
-                            break;
-                        default:
-                            drawTuningMenu();
-                            break;
-                    }
-
-                    ImGui::EndDisabled();
+                    case SelectedPage_E::TUNING:
+                        drawTuningMenu();
+                        break;
+                    case SelectedPage_E::MONITOR:
+                        m_monitorWindow.drawMonitorMenu();
+                        break;
+                    case SelectedPage_E::TEST_SCRIPT:
+                        m_testScriptWindow.drawTestScriptMenu();
+                        break;
+                    case SelectedPage_E::BUS_INFO:
+                        m_busActuatorWindow.drawBusActuatorMenu();
+                        break;
+                    case SelectedPage_E::DIAGNOSTICS:
+                        m_diagnosticsWindow.drawDiagnosticsMenu();
+                        break;
+                    default:
+                        drawTuningMenu();
+                        break;
                 }
                 ImGui::PopStyleVar();
             }

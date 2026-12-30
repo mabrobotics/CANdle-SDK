@@ -896,17 +896,20 @@ void HardwareThread::candleLoop(std::atomic<bool>& isRunning)
     {
         bool testStarted = m_data->testStarted.load();
         bool selectedMD  = m_data->selectedMD.load();
+
         if (!selectedMD)
             m_data->errorOccurred = false;
-        bool updateParametersTest    = m_data->updateParametersTest.exchange(false);
-        bool buttonDiscoverMdPressed = m_data->buttonDiscoverMdPressed.exchange(false);
-        bool buttonSelectMdPressed   = m_data->buttonSelectMdPressed.exchange(false);
+        bool updateParametersTest        = m_data->updateParametersTest.exchange(false);
+        bool buttonDiscoverMdPressed     = m_data->buttonDiscoverMdPressed.exchange(false);
+        bool buttonDiscoverCandlePressed = m_data->buttonDiscoverCandlePressed.exchange(false);
+        bool buttonSelectMdPressed       = m_data->buttonSelectMdPressed.exchange(false);
         bool buttonSelectMDForDiagnosticsPressed =
             m_data->buttonSelectMDForDiagnosticsPressed.exchange(false);
         bool buttonClearErrorsPressed = m_data->buttonClearErrorsPressed.exchange(false);
         bool buttonClearErrorsDiagnosedPressed =
             m_data->buttonClearErrorsDiagnosedPressed.exchange(false);
         bool buttonSavePressed = m_data->buttonSavePressed.exchange(false);
+        bool selectedCandle    = m_data->selectedCandle.exchange(false);
         bool estopPressed      = m_data->estopButtonPressed;
 
         mab::MdMode_E currentMode;
@@ -914,6 +917,15 @@ void HardwareThread::candleLoop(std::atomic<bool>& isRunning)
 
         currentMode = m_data->currentMode;
         chosenID    = m_data->chosenID;
+
+        if (buttonDiscoverCandlePressed)
+        {
+            std::lock_guard<std::mutex> lock(m_data->mtx);
+            m_data->candleSerials.clear();
+            m_data->candleSerials =
+                mab::USB::listSerials(mab::Candle::CANDLE_VID, mab::Candle::CANDLE_PID);
+            selectedCandleSerial = "";
+        }
 
         {
             std::lock_guard<std::mutex> lock(m_data->mtx);
@@ -968,7 +980,7 @@ void HardwareThread::candleLoop(std::atomic<bool>& isRunning)
             recordStartTime = std::chrono::steady_clock::now();
         wasRecording = isRecording;
 
-        if (candle == nullptr)
+        if (selectedCandle)
         {
             {
                 std::lock_guard<std::mutex> lock(m_data->mtx);
@@ -982,7 +994,8 @@ void HardwareThread::candleLoop(std::atomic<bool>& isRunning)
 
             if (busType == commonMemory_S::busType_E::USB)
             {
-                bus = std::make_unique<mab::USB>(mab::Candle::CANDLE_VID, mab::Candle::CANDLE_PID);
+                bus = std::make_unique<mab::USB>(
+                    mab::Candle::CANDLE_VID, mab::Candle::CANDLE_PID, m_data->chosenSerial);
             }
             if (busType == commonMemory_S::busType_E::SPI)
             {

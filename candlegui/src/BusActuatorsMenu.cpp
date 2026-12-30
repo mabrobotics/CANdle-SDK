@@ -59,7 +59,8 @@ void BusActuatorMenu::drawCANdleInfoMenu()
     {
         bool testOngoing        = m_data->testOngoing;
         bool buttonEstopPressed = m_data->estopButtonPressed;
-        bool disabled           = testOngoing || buttonEstopPressed;
+        bool discoverOngoing    = m_data->discoverOngoing;
+        bool disabled           = testOngoing || buttonEstopPressed || discoverOngoing;
 
         ImGui::PushFont(nullptr, GuiStyle::headerFontSize);
         ImGui::Text("CANdle");
@@ -88,6 +89,10 @@ void BusActuatorMenu::drawCANdleInfoMenu()
         {
             ImGui::Text("Baudrate");
             baudrateInfo();
+
+            ImGui::BeginDisabled(disabled);
+            drawSelectCandleCombo();
+            ImGui::EndDisabled();
         }
         ImGui::EndChild();
     }
@@ -479,6 +484,39 @@ void BusActuatorMenu::drawAddGroupButton()
         ImGui::OpenPopup("Create MDs Group");
     }
     GuiStyle::endButtonInvisibleStyle();
+}
+
+/*
+
+Draw Combo
+
+*/
+
+void BusActuatorMenu::drawSelectCandleCombo()
+{
+    GuiStyle::comboStyle(nullptr);
+    ImGui::SetNextItemWidth(-FLT_MIN);
+    if (ImGui::BeginCombo("##Candle Select", chosenCandleName.c_str()))
+    {
+        if (ImGui::Selectable("None"))
+        {
+            chosenCandleName       = "None";
+            m_data->selectedCandle = false;
+        }
+
+        for (std::string serial : m_data->candleSerials)
+        {
+            if (ImGui::Selectable(serial.c_str()))
+            {
+                chosenCandleName       = serial;
+                m_data->chosenSerial   = serial;
+                m_data->selectedCandle = true;
+            }
+        }
+
+        ImGui::EndCombo();
+    }
+    GuiStyle::endComboStyle();
 }
 
 /*

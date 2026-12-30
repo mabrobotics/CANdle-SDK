@@ -21,9 +21,11 @@ class HardwareThread
     mab::Candle*                          candle = nullptr;
     std::vector<std::unique_ptr<mab::MD>> mds;
     std::vector<MDStatus_S>               mdStatusLocal;
+    std::vector<std::string>              serials;
 
     mab::MDStatus statuses;
     mab::canId_t  chosenID;
+    std::string   selectedCandleSerial;
 
     // ID config
     const mab::canId_t MAX_VALID_ID        = 0x7FF;
